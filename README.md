@@ -1,0 +1,59 @@
+# Triết Lý Đúng Giờ
+
+Ứng dụng thông báo định kỳ trên Linux (KDE Plasma) tự động hiển thị những câu triết lý ngắn, hài hước bằng tiếng Việt theo đúng khung giờ trong ngày. Không cần nhập nội dung đầu vào — chỉ cần cài chu kỳ (mặc định 30 phút) hoặc bấm nút để nhận câu mới.
+
+## Tính năng chính
+
+- **Giọng điệu thay đổi theo 5 khung giờ:** Sáng sắc sảo nhịp nhanh, Trưa lơ mơ buồn ngủ, Chiều cạn pin tự trào, Tối thả lỏng dí dỏm, Khuya trầm lắng rồi bẻ lái cuối câu.
+- **Các câu liên kết thành mạch:** Thay vì chọn câu rời rạc, ứng dụng đi theo từng mạch suy tư (3–4 nhịp) hoặc truyền lịch sử gần nhất cho AI để câu sau nối ý câu trước.
+- **Chạy ngay hoàn toàn Offline:** Đi kèm kho mạch biên soạn sẵn và bộ lọc chống trùng lặp, không cần API key hay kết nối mạng.
+- **Hỗ trợ AI nhẹ tùy chọn:** Tích hợp Ollama local (tự xả RAM sau khi sinh câu nhờ `keep_alive`) và các API chuẩn OpenAI-compatible, tự động quay về chế độ Offline nếu lỗi.
+- **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji, không phụ thuộc file icon ảnh ngoài), thu gọn xuống System Tray và gửi thông báo gốc qua `notify-send` / D-Bus.
+
+## Yêu cầu hệ thống
+
+- Linux có `notify-send` (đã thử nghiệm trên KDE Plasma / Wayland)
+- Python 3.10+
+- `PyQt6` (cài qua trình quản lý gói hệ thống, ví dụ `python-pyqt6` / `python3-pyqt6`, hoặc `pip install PyQt6`)
+- *(Tùy chọn)* `ollama` nếu muốn chạy model nhẹ tự fine-tune ở máy
+
+## Bắt đầu nhanh
+
+```bash
+git clone <url-repo-cua-ban>
+cd triet-ly-notify
+./run.sh
+```
+
+Hoặc chạy trực tiếp bằng Python:
+
+```bash
+python3 app.py
+```
+
+Để chạy kiểm thử:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Cấu trúc dự án
+
+```text
+triet-ly-notify/
+├── app.py          # Điểm khởi chạy ứng dụng desktop
+├── run.sh          # Script chạy nhanh
+├── core/           # Bộ máy sinh câu theo mạch, ngữ cảnh, bộ lọc và AI providers
+├── data/           # Kho mạch triết lý tiếng Việt offline
+├── ui/             # Cửa sổ PyQt6, KDE System Tray và gửi thông báo hệ thống
+├── training/       # Công cụ chuẩn hóa/kiểm định dữ liệu và Notebook Colab fine-tune
+├── docs/           # Tài liệu kiến trúc, hướng dẫn dùng và hướng dẫn huấn luyện model
+└── tests/          # Unit test
+```
+
+## Tài liệu chi tiết
+
+- [Hướng dẫn sử dụng & cài đặt KDE](docs/usage.md)
+- [Kiến trúc hệ thống](docs/architecture.md)
+- [Tiêu chuẩn chọn & lọc dữ liệu huấn luyện](docs/dataset_guide.md)
+- [Hướng dẫn fine-tune model nhẹ trên Google Colab](docs/colab_training_guide.md)
