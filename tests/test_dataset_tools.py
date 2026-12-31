@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from core.arc_engine import load_arcs
+from training.benchmark_ollama import build_benchmark_cases
 from training.prepare_dataset import build_dpo_seed, build_records_from_arcs, stratified_split
 from training.validate_dataset import validate_records
 
@@ -79,6 +80,32 @@ class TestDatasetTools(unittest.TestCase):
         nb = json.loads(nb_path.read_text(encoding="utf-8"))
         self.assertEqual(nb["nbformat"], 4)
         self.assertGreaterEqual(len(nb["cells"]), 8)
+
+    def test_qwen05b_colab_notebook_and_modelfile(self) -> None:
+        training_dir = Path(__file__).resolve().parent.parent / "training"
+        nb_path = training_dir / "finetune_qwen05b_colab.ipynb"
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+        self.assertEqual(nb["nbformat"], 4)
+        self.assertGreaterEqual(len(nb["cells"]), 9)
+        joined = "\n".join("".join(cell.get("source", [])) for cell in nb["cells"])
+        self.assertIn("unsloth/Qwen2.5-0.5B-Instruct", joined)
+        self.assertIn("FULL_FINETUNING_SFT = True", joined)
+        self.assertIn("RUN_DPO = True", joined)
+        self.assertIn('GGUF_QUANT = "q8_0"', joined)
+
+        modelfile_text = (training_dir / "Modelfile.qwen05b").read_text(encoding="utf-8")
+        self.assertIn("FROM ./deskocrates-05b-q8_0.gguf", modelfile_text)
+        self.assertIn("PARAMETER num_ctx 512", modelfile_text)
+        self.assertIn("PARAMETER num_predict 72", modelfile_text)
+        self.assertIn('PARAMETER stop "\\n"', modelfile_text)
+
+    def test_benchmark_suite_covers_all_time_slots(self) -> None:
+        cases = build_benchmark_cases()
+        self.assertEqual(len(cases), 20)
+        slots = {c.time_slot for c in cases}
+        self.assertEqual(slots, {"morning", "noon", "afternoon", "evening", "late_night"})
+        kinds = {c.turn_kind for c in cases}
+        self.assertEqual(kinds, {"opening", "continuation", "transition"})
 
 
 if __name__ == "__main__":
