@@ -50,6 +50,11 @@ class TestOrchestrator(unittest.TestCase):
         self.assertEqual(payload["model"], "deskocrates")
         self.assertEqual(payload["keep_alive"], "10s")
         self.assertFalse(payload["stream"])
+        options = payload["options"]
+        self.assertIsInstance(options, dict)
+        self.assertEqual(options["num_ctx"], 512)
+        self.assertEqual(options["num_predict"], 72)
+        self.assertEqual(options["stop"], ["\n"])
 
     def test_hybrid_retries_cliche_then_accepts_good_quote(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

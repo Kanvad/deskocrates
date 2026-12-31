@@ -47,7 +47,9 @@ class OllamaProvider(QuoteProvider):
                 "temperature": 0.85,
                 "top_p": 0.9,
                 "repeat_penalty": 1.15,
-                "num_predict": 96,
+                "num_ctx": 512,
+                "num_predict": 72,
+                "stop": ["\n"],
             },
         }
 
