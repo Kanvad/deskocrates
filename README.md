@@ -1,4 +1,4 @@
-# Triết Lý Đúng Giờ
+# Deskocrates
 
 Ứng dụng thông báo định kỳ trên Linux (KDE Plasma) tự động hiển thị những câu triết lý ngắn, hài hước bằng tiếng Việt theo đúng khung giờ trong ngày. Không cần nhập nội dung đầu vào — chỉ cần cài chu kỳ (mặc định 30 phút) hoặc bấm nút để nhận câu mới.
 
@@ -21,7 +21,7 @@
 
 ```bash
 git clone <url-repo-cua-ban>
-cd triet-ly-notify
+cd deskocrates
 ./run.sh
 ```
 
@@ -40,7 +40,7 @@ python3 -m unittest discover -s tests -v
 ## Cấu trúc dự án
 
 ```text
-triet-ly-notify/
+deskocrates/
 ├── app.py          # Điểm khởi chạy ứng dụng desktop
 ├── run.sh          # Script chạy nhanh
 ├── core/           # Bộ máy sinh câu theo mạch, ngữ cảnh, bộ lọc và AI providers

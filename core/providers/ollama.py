@@ -21,12 +21,12 @@ class OllamaProvider(QuoteProvider):
     def __init__(
         self,
         base_url: str = "http://127.0.0.1:11434",
-        model: str = "triet-ly",
+        model: str = "deskocrates",
         keep_alive: str = "10s",
         timeout_seconds: float = 25.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
-        self.model = model.strip() or "triet-ly"
+        self.model = model.strip() or "deskocrates"
         self.keep_alive = keep_alive.strip() or "10s"
         self.timeout_seconds = timeout_seconds
 

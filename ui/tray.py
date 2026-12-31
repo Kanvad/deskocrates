@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 
 def build_minimal_tray_icon(active: bool = True) -> QIcon:
-    """Paint a crisp monochrome 'T' badge in memory (no external image/SVG files)."""
+    """Paint a crisp monochrome 'D' badge in memory (no external image/SVG files)."""
     size = 64
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -25,7 +25,7 @@ def build_minimal_tray_icon(active: bool = True) -> QIcon:
     painter.setPen(QColor("#ffffff"))
     font = QFont("Sans Serif", 34, QFont.Weight.Bold)
     painter.setFont(font)
-    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "T")
+    painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "D")
     painter.end()
 
     return QIcon(pixmap)
@@ -42,7 +42,7 @@ class TrayController(QSystemTrayIcon):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(build_minimal_tray_icon(active=True), parent)
-        self.setToolTip("Triết Lý Đúng Giờ")
+        self.setToolTip("Deskocrates")
 
         self._menu = QMenu()
 
@@ -88,10 +88,10 @@ class TrayController(QSystemTrayIcon):
         self.setIcon(build_minimal_tray_icon(active=enabled))
         if enabled:
             self._action_toggle.setText(f"Tạm dừng hẹn giờ ({countdown_text})")
-            self.setToolTip(f"Triết Lý Đúng Giờ - Đang chạy ({countdown_text})")
+            self.setToolTip(f"Deskocrates - Đang chạy ({countdown_text})")
         else:
             self._action_toggle.setText("Tiếp tục hẹn giờ")
-            self.setToolTip("Triết Lý Đúng Giờ - Đang tạm dừng")
+            self.setToolTip("Deskocrates - Đang tạm dừng")
 
         for minutes, action in self._interval_actions.items():
             action.setChecked(minutes == interval_minutes)

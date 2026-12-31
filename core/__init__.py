@@ -1,1 +1,1 @@
-"""Core logic for Triết Lý Đúng Giờ."""
+"""Core logic for Deskocrates."""

@@ -29,25 +29,25 @@ Hướng dẫn này giúp bạn tận dụng hạn mức GPU trên Google Colab 
 
 ## 4. Nạp vào Ollama trên máy cá nhân
 
-Đặt tệp `.gguf` đã tải (ví dụ `triet-ly-q4_k_m.gguf`) vào cùng thư mục với `training/Modelfile`, sau đó chạy:
+Đặt tệp `.gguf` đã tải (ví dụ `deskocrates-q4_k_m.gguf`) vào cùng thư mục với `training/Modelfile`, sau đó chạy:
 
 ```bash
-cd /home/rain/Desktop/triet-ly-notify/training
-ollama create triet-ly -f Modelfile
+cd /home/rain/Desktop/deskocrates/training
+ollama create deskocrates -f Modelfile
 ```
 
 Kiểm tra nhanh model mới:
 
 ```bash
-ollama run triet-ly "Khung giờ: afternoon (Giọng: cạn pin, điềm tĩnh tự trào). Thứ: Thứ Tư. Mở một mạch mới."
+ollama run deskocrates "Khung giờ: afternoon (Giọng: cạn pin, điềm tĩnh tự trào). Thứ: Thứ Tư. Mở một mạch mới."
 ```
 
 ## 5. Kết nối với ứng dụng & tiết kiệm RAM
 
-1. Mở ứng dụng `Triết Lý Đúng Giờ` -> `Cài đặt`.
+1. Mở ứng dụng `Deskocrates` -> `Cài đặt`.
 2. Đổi Nguồn sinh câu sang **`Ollama Local (Hybrid)`**.
 3. Điền:
    - URL: `http://127.0.0.1:11434`
-   - Model: `triet-ly`
+   - Model: `deskocrates`
    - `keep_alive`: `10s`
 4. Với `keep_alive: 10s`, mỗi 30 phút Ollama chỉ nạp model (~1.4 GB RAM) trong khoảng 3–5 giây để sinh câu rồi tự giải phóng toàn bộ RAM về 0 MB ngay sau đó.

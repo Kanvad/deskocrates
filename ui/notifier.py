@@ -8,7 +8,7 @@ import subprocess
 from core.models import AppConfig, QuoteResult
 
 
-APP_DISPLAY_NAME = "Triết Lý Đúng Giờ"
+APP_DISPLAY_NAME = "Deskocrates"
 
 
 def _send_via_python_dbus(

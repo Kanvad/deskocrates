@@ -1,4 +1,4 @@
-FROM ./triet-ly-q4_k_m.gguf
+FROM ./deskocrates-q4_k_m.gguf
 
 PARAMETER temperature 0.85
 PARAMETER top_p 0.9

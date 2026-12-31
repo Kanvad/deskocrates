@@ -13,7 +13,7 @@ from typing import Iterator
 from core.models import AppConfig, ArcState, QuoteResult
 
 
-APP_SLUG = "triet-ly-notify"
+APP_SLUG = "deskocrates"
 
 
 def default_config_path() -> Path:

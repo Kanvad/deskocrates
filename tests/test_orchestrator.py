@@ -43,11 +43,11 @@ class _StubProvider(QuoteProvider):
 
 class TestOrchestrator(unittest.TestCase):
     def test_ollama_payload_includes_keep_alive(self) -> None:
-        provider = OllamaProvider(model="triet-ly", keep_alive="10s")
+        provider = OllamaProvider(model="deskocrates", keep_alive="10s")
         now = datetime(2026, 12, 31, 15, 0)
         ctx = build_context(now=now, session_start=now, today_count=1, recent_quotes=["Câu trước đó."])
         payload = provider.build_payload(ctx)
-        self.assertEqual(payload["model"], "triet-ly")
+        self.assertEqual(payload["model"], "deskocrates")
         self.assertEqual(payload["keep_alive"], "10s")
         self.assertFalse(payload["stream"])
 

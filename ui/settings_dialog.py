@@ -43,7 +43,7 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Cài đặt - Triết Lý Đúng Giờ")
+        self.setWindowTitle("Cài đặt - Deskocrates")
         self.setMinimumWidth(420)
         self._app_root = app_root
         self._config = AppConfig.from_dict(config.to_dict())
@@ -159,7 +159,7 @@ class SettingsDialog(QDialog):
         self._config.quiet_end = self.quiet_end_edit.text().strip() or "07:00"
         self._config.source_mode = str(self.source_combo.currentData() or "offline")
         self._config.ollama_url = self.ollama_url_edit.text().strip() or "http://127.0.0.1:11434"
-        self._config.ollama_model = self.ollama_model_edit.text().strip() or "triet-ly"
+        self._config.ollama_model = self.ollama_model_edit.text().strip() or "deskocrates"
         self._config.ollama_keep_alive = self.ollama_keep_alive_edit.text().strip() or "10s"
         self._config.api_base_url = self.api_url_edit.text().strip()
         self._config.api_model = self.api_model_edit.text().strip()

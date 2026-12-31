@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point for Triết Lý Đúng Giờ (KDE Plasma PyQt6 desktop notifier)."""
+"""Entry point for Deskocrates (KDE Plasma PyQt6 desktop notifier)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ APP_ROOT = Path(__file__).resolve().parent
 
 def _acquire_single_instance_lock() -> TextIO | None:
     runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
-    lock_path = runtime_dir / f"triet-ly-notify-{os.getuid()}.lock"
+    lock_path = runtime_dir / f"deskocrates-{os.getuid()}.lock"
     handle = open(lock_path, "w", encoding="utf-8")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
 
     lock_handle = _acquire_single_instance_lock()
     if lock_handle is None:
-        print("Triết Lý Đúng Giờ đang chạy sẵn ở chế độ nền.")
+        print("Deskocrates đang chạy sẵn ở chế độ nền.")
         return 0
 
     from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     from ui.tray import TrayController
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Triết Lý Đúng Giờ")
+    app.setApplicationName("Deskocrates")
     app.setQuitOnLastWindowClosed(False)
 
     tray: TrayController | None = None

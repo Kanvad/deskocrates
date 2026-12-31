@@ -75,7 +75,7 @@ class AppConfig:
     notify_timeout_ms: int = 9000
     notify_urgency: str = "normal"  # "low" | "normal"
     ollama_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "triet-ly"
+    ollama_model: str = "deskocrates"
     ollama_keep_alive: str = "10s"
     api_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     api_model: str = "gemini-2.5-flash-lite"

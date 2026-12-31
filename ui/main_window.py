@@ -83,7 +83,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._remaining_seconds = self.config.interval_minutes * 60
 
-        self.setWindowTitle("Triết Lý Đúng Giờ")
+        self.setWindowTitle("Deskocrates")
         self.setMinimumSize(420, 540)
         self.resize(440, 560)
 
@@ -110,7 +110,7 @@ class MainWindow(QMainWindow):
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
 
-        self.title_label = QLabel("Triết Lý Đúng Giờ")
+        self.title_label = QLabel("Deskocrates")
         font = self.title_label.font()
         font.setPointSize(13)
         font.setBold(True)

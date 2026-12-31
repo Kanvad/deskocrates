@@ -44,7 +44,7 @@ Hệ thống không chỉ thay đổi chủ đề mà còn thay đổi sắc th�
   - `offline_arc.py`: Nguồn mặc định 0ms, dùng `ArcEngine`.
   - `ollama.py`: Gọi API `/api/chat` của Ollama local với `keep_alive` ngắn (mặc định `10s`) để giải phóng RAM ngay sau khi sinh câu.
   - `openai_compat.py`: Gọi bất kỳ endpoint chuẩn `/chat/completions` nào (Gemini OpenAI-compatible, OpenAI, Groq, v.v.) chỉ bằng thư viện chuẩn `urllib`.
-- **`core/storage.py`**: Lưu cấu hình tại `~/.config/triet-ly-notify/config.json` và lịch sử/trạng thái mạch bằng SQLite tại `~/.local/share/triet-ly-notify/history.db`.
+- **`core/storage.py`**: Lưu cấu hình tại `~/.config/deskocrates/config.json` và lịch sử/trạng thái mạch bằng SQLite tại `~/.local/share/deskocrates/history.db`.
 - **`ui/`**:
   - Toàn bộ chữ giao diện, menu chuột phải System Tray và tiêu đề thông báo là văn bản thuần tiếng Việt, không emoji và không đọc file ảnh/SVG ngoài.
   - Icon khay hệ thống (bắt buộc bởi giao thức StatusNotifierItem của KDE) được vẽ tối giản trực tiếp bằng `QPainter` trên `QPixmap` trong bộ nhớ.

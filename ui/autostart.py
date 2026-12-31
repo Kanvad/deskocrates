@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 
-AUTOSTART_FILENAME = "triet-ly-notify.desktop"
+AUTOSTART_FILENAME = "deskocrates.desktop"
 
 
 def autostart_file_path() -> Path:
@@ -32,7 +32,7 @@ def set_autostart_enabled(enabled: bool, app_root: Path) -> None:
     content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=Triet Ly Dung Gio\n"
+        "Name=Deskocrates\n"
         "Comment=Thong bao triet ly hai huoc dinh ky theo khung gio\n"
         f"Exec={python_bin} {app_py} --minimized\n"
         "Terminal=false\n"
