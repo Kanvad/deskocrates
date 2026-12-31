@@ -20,7 +20,7 @@
 ## Bắt đầu nhanh
 
 ```bash
-git clone <url-repo-cua-ban>
+git clone https://github.com/Kanvad/deskocrates.git
 cd deskocrates
 ./run.sh
 ```
