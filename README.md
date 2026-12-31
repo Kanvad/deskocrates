@@ -8,13 +8,13 @@
 - **Các câu liên kết thành mạch:** Thay vì chọn câu rời rạc, ứng dụng đi theo từng mạch suy tư (3–4 nhịp) hoặc truyền lịch sử gần nhất cho AI để câu sau nối ý câu trước.
 - **Chạy ngay hoàn toàn Offline:** Đi kèm kho mạch biên soạn sẵn và bộ lọc chống trùng lặp, không cần API key hay kết nối mạng.
 - **Hỗ trợ AI nhẹ tùy chọn:** Tích hợp Ollama local (tự xả RAM sau khi sinh câu nhờ `keep_alive`) và các API chuẩn OpenAI-compatible, tự động quay về chế độ Offline nếu lỗi.
-- **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji, không phụ thuộc file icon ảnh ngoài), thu gọn xuống System Tray và gửi thông báo gốc qua `notify-send` / D-Bus.
+- **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji, không phụ thuộc file icon ảnh ngoài), thu gọn xuống System Tray và gửi thông báo gốc qua D-Bus (`org.freedesktop.Notifications`, dự phòng `notify-send`).
 
 ## Yêu cầu hệ thống
 
-- Linux có `notify-send` (đã thử nghiệm trên KDE Plasma / Wayland)
+- Linux desktop có D-Bus Notifications (đã thử nghiệm trên KDE Plasma / Wayland)
 - Python 3.10+
-- `PyQt6` (cài qua trình quản lý gói hệ thống, ví dụ `python-pyqt6` / `python3-pyqt6`, hoặc `pip install PyQt6`)
+- `PyQt6` và `dbus-python` (hoặc `notify-send`)
 - *(Tùy chọn)* `ollama` nếu muốn chạy model nhẹ tự fine-tune ở máy
 
 ## Bắt đầu nhanh

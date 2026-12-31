@@ -35,5 +35,5 @@ Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để ch�
 
 ## 5. Xử lý sự cố nhanh
 
-- **Không thấy popup thông báo trên KDE:** Kiểm tra `notify-send "Test" "Hello"` trong terminal và đảm bảo chế độ *Do Not Disturb* trên KDE chưa bật.
+- **Không thấy popup thông báo trên KDE:** Kiểm tra bằng `./run.sh --once` trong terminal và đảm bảo chế độ *Do Not Disturb* trên KDE chưa bật. Ứng dụng ưu tiên gọi trực tiếp D-Bus `org.freedesktop.Notifications` nên vẫn chạy tốt ngay cả khi `notify-send` trên hệ thống bị lỗi thư viện.
 - **Ollama không phản hồi:** Khởi động dịch vụ bằng `ollama serve` (hoặc `systemctl --user start ollama`), sau đó kiểm tra tên model đã nạp bằng `ollama list`.
