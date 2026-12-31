@@ -57,3 +57,7 @@ deskocrates/
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Tiêu chuẩn chọn & lọc dữ liệu huấn luyện](docs/dataset_guide.md)
 - [Hướng dẫn fine-tune model nhẹ trên Google Colab](docs/colab_training_guide.md)
+
+## Giấy phép
+
+Phát hành theo giấy phép **GNU General Public License v3.0 (GPL-3.0)** — xem chi tiết tại [LICENSE](LICENSE).
