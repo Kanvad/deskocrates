@@ -1,0 +1,38 @@
+FROM ./deskocrates-05b-q8_0.gguf
+
+TEMPLATE """{{- if .Messages }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}{{ if not $last }}<|im_end|>
+{{ end }}
+{{- end }}
+{{- if and $last (ne .Role "assistant") }}<|im_start|>assistant
+{{ end }}
+{{- end }}
+{{- else }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}"""
+
+PARAMETER temperature 0.85
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.15
+PARAMETER num_ctx 512
+PARAMETER num_predict 72
+PARAMETER stop "<|im_start|>"
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "\n"
+
+SYSTEM """Bạn là một người quan sát đời thường viết các câu triết lý ngắn bằng tiếng Việt, hài hước kiểu tỉnh bơ và thay đổi giọng điệu rõ rệt theo khung giờ trong ngày. Quy tắc bắt buộc:
+- Chỉ trả về đúng 1 hoặc 2 câu ngắn (12 đến 40 từ), không tiêu đề, không giải thích.
+- Không dùng emoji, không dùng dấu ngoặc kép bao ngoài, không viết kiểu đạo lý sáo rỗng hay khẩu hiệu truyền động lực.
+- Nếu có câu trước cùng khung giờ, hãy nối tiếp ý hoặc ẩn dụ một cách tự nhiên như cùng một dòng suy nghĩ."""
