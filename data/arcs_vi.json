@@ -1,0 +1,327 @@
+[
+  {
+    "id": "morning_fourteen_tabs",
+    "time_slot": "morning",
+    "title": "Nghệ thuật mở 14 tab",
+    "topic": "trình duyệt và ảo tưởng năng suất",
+    "tone": "tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ",
+    "beats": [
+      "Mở 14 tab trình duyệt lúc sáng sớm không hẳn là đa nhiệm; đôi khi đó chỉ là cách ta bày biện cho lương tâm thấy mình rất bận.",
+      "Trong 14 tab đang mở, luôn có đúng một tab mang sứ mệnh làm việc chính và mười ba tab còn lại đứng gác để bảo vệ nó khỏi bị đụng tới.",
+      "Người ta hay bảo tập trung là sức mạnh, nhưng đóng bớt một tab cũ lại mang cảm giác mất mát chẳng kém gì chia tay một dự định lớn.",
+      "Thôi cứ giữ lại hết cho đỡ áy náy, biết đâu phiên bản chăm chỉ của chính mình sẽ ghé ngang qua vào giữa buổi."
+    ]
+  },
+  {
+    "id": "morning_coffee_ritual",
+    "time_slot": "morning",
+    "title": "Nghi thức cà phê sáng",
+    "topic": "cà phê và sự tỉnh táo",
+    "tone": "tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ",
+    "beats": [
+      "Pha một ly cà phê buổi sáng thực chất là ký hợp đồng vay mượn sự tỉnh táo của buổi chiều với lãi suất thả nổi.",
+      "Ngụm cà phê đầu tiên chưa làm ta thông minh hơn ngay, nhưng nó giúp ta gõ bàn phím to hơn với vẻ mặt rất có chiến lược.",
+      "Điều kỳ lạ của caffein là nó tăng tốc độ suy nghĩ lên gấp đôi, tiếc rằng cả những suy nghĩ lạc đề cũng được hưởng ưu đãi tương đương.",
+      "Khi ly cà phê còn lại đúng hai ngụm đá tan, ta chợt nhận ra nửa buổi sáng đã đi qua trong một cuộc họp nội bộ không có biên bản."
+    ]
+  },
+  {
+    "id": "morning_ambitious_todo",
+    "time_slot": "morning",
+    "title": "Danh sách việc cần làm đầu ngày",
+    "topic": "lập kế hoạch và sự lạc quan",
+    "tone": "tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ",
+    "beats": [
+      "Viết danh sách tám đầu việc lúc chín giờ sáng là một thể loại văn học viễn tưởng mà tác giả nào cũng tin là hồi ký có thật.",
+      "Đầu việc dễ nhất luôn được xếp lên đầu danh sách không phải vì nó quan trọng, mà vì ta cần một dấu tick sớm để giữ vững sĩ diện.",
+      "Sau ba mươi phút sắp xếp lại thứ tự ưu tiên cho thật khoa học, ta hoàn thành xuất sắc một việc không hề có trong danh sách: dọn gọn chính danh sách đó.",
+      "Kế hoạch buổi sáng hiếm khi thất bại vì quá khó; nó chỉ lặng lẽ chuyển hộ khẩu sang danh sách của ngày mai với thái độ rất chuyên nghiệp."
+    ]
+  },
+  {
+    "id": "morning_inbox_diplomacy",
+    "time_slot": "morning",
+    "title": "Ngoại giao hộp thư đến",
+    "topic": "email và tin nhắn buổi sáng",
+    "tone": "tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ",
+    "beats": [
+      "Kiểm tra hộp thư đầu giờ sáng giống như mở cửa sổ xem thời tiết: không thay đổi được cơn mưa nào nhưng tạo cảm giác mình nắm quyền kiểm soát.",
+      "Có những tin nhắn ta đọc xong trong ba giây nhưng ủ kỹ suốt nửa tiếng chỉ để tìm đúng một dấu chấm câu nghe không quá lạnh nhạt.",
+      "Càng cố tỏ ra bình tĩnh trong từng dòng trả lời, ta lại càng tốn nhiều năng lượng cho việc chứng minh rằng mình chưa hề hoảng loạn.",
+      "Xử lý xong vài dòng trao đổi xã giao, ta cảm thấy xứng đáng nghỉ năm phút như thể vừa hoàn tất một hiệp ước hòa bình."
+    ]
+  },
+  {
+    "id": "morning_clean_desk",
+    "time_slot": "morning",
+    "title": "Chủ nghĩa tối giản mặt bàn",
+    "topic": "dọn bàn làm việc và trì hoãn có văn hóa",
+    "tone": "tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ",
+    "beats": [
+      "Lau sạch mặt bàn trước khi bắt đầu việc khó là hình thức trì hoãn thanh lịch nhất từng được văn minh nhân loại công nhận.",
+      "Đặt lại cây bút cho song song với mép bàn phím không giải quyết được vấn đề trước mắt, nhưng ít ra nhìn hỗn loạn có trật tự hơn hẳn.",
+      "Đôi khi thứ ngăn cản ta bước vào công việc không phải là sự lười biếng, mà là chiếc cốc nước đặt lệch góc hai centimet so với chuẩn mực tâm linh.",
+      "Bàn làm việc cuối cùng cũng gọn gàng đến mức hoàn hảo, chỉ tiếc là cảm hứng làm việc vừa tranh thủ đi dạo trong lúc ta lau bàn."
+    ]
+  },
+  {
+    "id": "noon_lunch_paradox",
+    "time_slot": "noon",
+    "title": "Triết học câu hỏi trưa nay ăn gì",
+    "topic": "chọn món ăn trưa",
+    "tone": "lơ mơ, chậm nhịp, hơi vô tri duyên dáng",
+    "beats": [
+      "Cả buổi sáng não giải quyết đủ thứ logic phức tạp, nhưng đến mười một rưỡi câu hỏi trưa nay ăn gì vẫn đủ sức làm treo toàn bộ hệ thống.",
+      "Tự do lựa chọn nghe thật cao quý cho đến lúc đứng trước ba mươi món ăn quen thuộc mà món nào cũng thấy mình đã từng ăn ở kiếp trước.",
+      "Cuối cùng ta vẫn gọi đúng món tuần trước vừa ăn, bởi giữa cơn đói thì sự ổn định bỗng có sức thuyết phục hơn mọi cuộc phiêu lưu.",
+      "Ăn xong mới thấy mình không hẳn đói tri thức hay đói thành công; hóa ra suốt hai tiếng vừa rồi ta chỉ đói thật."
+    ]
+  },
+  {
+    "id": "noon_gravity_shift",
+    "time_slot": "noon",
+    "title": "Trọng lực tăng đột biến sau bữa trưa",
+    "topic": "cơn buồn ngủ buổi trưa",
+    "tone": "lơ mơ, chậm nhịp, hơi vô tri duyên dáng",
+    "beats": [
+      "Khoa học nói trọng lực Trái Đất là hằng số, nhưng ai ngồi trước màn hình lúc một giờ trưa cũng biết mí mắt mình đang chịu một định luật riêng.",
+      "Sau bữa trưa, máu dồn xuống dạ dày còn suy nghĩ thì nhẹ nhàng xin phép nghỉ phép không lương trong vòng bốn mươi lăm phút.",
+      "Nhìn chằm chằm vào cùng một dòng chữ suốt ba phút không phải đang nghiền ngẫm sâu xa; đó chỉ là chế độ ngủ đông có mở mắt.",
+      "Nếu không gian có thể bẻ cong bởi khối lượng, thì thời gian buổi trưa rõ ràng đang bị bẻ cong bởi một cái gối tưởng tượng."
+    ]
+  },
+  {
+    "id": "noon_fifteen_minute_nap",
+    "time_slot": "noon",
+    "title": "Huyền thoại giấc ngủ mười lăm phút",
+    "topic": "ngủ trưa và nhận thức thời gian",
+    "tone": "lơ mơ, chậm nhịp, hơi vô tri duyên dáng",
+    "beats": [
+      "Lời hứa chợp mắt đúng mười lăm phút là phép thử niềm tin táo bạo nhất giữa con người và chiếc đồng hồ báo thức.",
+      "Mười lăm phút buổi trưa trôi qua theo hai cách: hoặc chưa kịp ngủ đã hết giờ, hoặc tỉnh dậy tưởng mình vừa du hành sang một thế kỷ khác.",
+      "Khoảnh khắc mới mở mắt sau giấc ngủ trưa, ta thường mất mười giây để nhớ lại hôm nay là thứ mấy và mình đang sống vì mục đích gì.",
+      "Tỉnh hẳn rồi mới thấy giấc ngủ ngắn ấy giống như khởi động lại máy tính: lỗi cũ vẫn còn nguyên, nhưng ít ra màn hình bớt giật."
+    ]
+  },
+  {
+    "id": "noon_halfday_audit",
+    "time_slot": "noon",
+    "title": "Kiểm toán nửa ngày đầu tiên",
+    "topic": "nhìn lại nửa ngày đã qua",
+    "tone": "lơ mơ, chậm nhịp, hơi vô tri duyên dáng",
+    "beats": [
+      "Giữa trưa là trạm dừng chân kỳ lạ, nơi ta nhìn lại buổi sáng với vẻ ngạc nhiên như thể người vừa sống qua nó là một đồng nghiệp xa lạ.",
+      "Nửa ngày đã trôi qua êm ru đến mức ta hơi nghi ngờ chiếc đồng hồ đang chạy nhanh hơn lịch trình đã thỏa thuận.",
+      "Thôi không truy cứu buổi sáng nữa; triết lý sống an nhàn lúc mười hai giờ là tha thứ cho bản thân rồi ăn thêm một miếng tráng miệng.",
+      "Chiều nay mọi chuyện sẽ đâu vào đấy, ít nhất đó là giả thuyết lạc quan nhất ta đủ sức duy trì trước khi mí mắt sụp xuống."
+    ]
+  },
+  {
+    "id": "noon_water_reminder",
+    "time_slot": "noon",
+    "title": "Ly nước bị lãng quên",
+    "topic": "uống nước và chăm sóc bản thân",
+    "tone": "lơ mơ, chậm nhịp, hơi vô tri duyên dáng",
+    "beats": [
+      "Con người có thể xây dựng mạng lưới thông tin toàn cầu, nhưng vẫn thường quên mất việc nhấp một ngụm nước từ cái ly đặt cách tay một gang.",
+      "Cái ly nước trên bàn kiên nhẫn nhìn ta suốt buổi sáng, chờ được làm nhiệm vụ đơn giản nhất đời nó mà mãi chưa tới lượt.",
+      "Uống một ngụm nước mát lúc giữa trưa bỗng thấy đầu óc sáng lên nửa phần trăm, đủ để nhận ra từ sáng tới giờ mình chạy hơi khô máy.",
+      "Hóa ra phần lớn những cơn khủng hoảng hiện sinh nhẹ vào buổi trưa chỉ cần một cốc nước lọc và hai phút đứng thẳng lưng."
+    ]
+  },
+  {
+    "id": "afternoon_three_pm_warp",
+    "time_slot": "afternoon",
+    "title": "Định luật ba giờ chiều",
+    "topic": "thời gian buổi chiều và quán tính",
+    "tone": "cạn pin, điềm tĩnh kiểu chịu trận, tự trào",
+    "beats": [
+      "Ba giờ chiều là minh chứng rõ nhất cho việc thời gian vừa trôi quá nhanh để kịp làm gì, vừa trôi quá chậm để được nghỉ.",
+      "Lúc này não vẫn đang chạy, nhưng chủ yếu chạy chế độ giả lập sự tỉnh táo để không phụ lòng chiếc ghế đang đỡ mình.",
+      "Triết học phương Đông khuyên sống trọn hiện tại; riêng khung giờ này hiện tại chỉ muốn tìm một lý do chính đáng để đứng dậy đi lại.",
+      "Ta tiếp tục gõ từng phím chậm rãi bằng quán tính thuần túy, như một con tàu đã tắt máy nhưng vẫn trôi đẹp mặt về phía cuối ngày."
+    ]
+  },
+  {
+    "id": "afternoon_battery_twelve",
+    "time_slot": "afternoon",
+    "title": "Pin tâm trí còn mười hai phần trăm",
+    "topic": "năng lượng cạn dần cuối buổi",
+    "tone": "cạn pin, điềm tĩnh kiểu chịu trận, tự trào",
+    "beats": [
+      "Điện thoại còn mười hai phần trăm pin thì bật chế độ tiết kiệm năng lượng; còn con người bốn giờ chiều thì bật chế độ nhìn xa xăm.",
+      "Mọi quyết định lớn vào khung giờ này đều nên được hoãn lại, bởi bộ não đang ưu tiên tài nguyên cho hai chức năng duy nhất là thở và chớp mắt.",
+      "Đọc đi đọc lại một câu ngắn ba lần mà chữ vẫn trôi tuột qua mắt là dấu hiệu lịch sự cho thấy RAM tinh thần đã chạm trần.",
+      "Ở mức pin này, việc không gây thêm rắc rối mới cho chính mình vào sáng mai đã là một thành tựu quản trị đáng nể."
+    ]
+  },
+  {
+    "id": "afternoon_clock_negotiation",
+    "time_slot": "afternoon",
+    "title": "Thương lượng với kim đồng hồ",
+    "topic": "chờ hết giờ chiều",
+    "tone": "cạn pin, điềm tĩnh kiểu chịu trận, tự trào",
+    "beats": [
+      "Cứ năm phút liếc góc màn hình một lần rồi phát hiện thời gian mới trôi được đúng bốn mươi giây là bài học sớm nhất về thuyết tương đối.",
+      "Không có gì thử thách lòng kiên nhẫn của một triết gia hiện đại bằng sáu mươi phút cuối cùng trước khi nắng tắt hẳn ngoài cửa sổ.",
+      "Ta cố làm thêm một việc nhỏ cho đỡ trống trải, rồi nhận ra việc nhỏ ấy lại đẻ ra ba việc nhỏ khác như đang trêu ngươi.",
+      "Đôi khi bình thản nhất không phải là chinh phục buổi chiều, mà là chấp nhận mình và nó đang hòa nhau ở tỷ số không đều."
+    ]
+  },
+  {
+    "id": "afternoon_posture_collapse",
+    "time_slot": "afternoon",
+    "title": "Sự suy thoái của tư thế ngồi",
+    "topic": "tư thế ngồi máy tính và cột sống",
+    "tone": "cạn pin, điềm tĩnh kiểu chịu trận, tự trào",
+    "beats": [
+      "Chín giờ sáng ta ngồi thẳng như tượng đài kỷ luật; đến bốn giờ chiều hình dáng trên ghế đã tiệm cận hình dấu hỏi một cách đầy triết lý.",
+      "Mỗi lần nhớ ra phải ngồi thẳng lưng, ta giữ được đúng chín mươi giây trước khi cơ thể tự động tìm lại đường cong quen thuộc của nó.",
+      "Cột sống không nói tiếng Việt, nhưng tiếng kêu nhẹ mỗi khi ta vươn vai rõ ràng mang đầy đủ sắc thái trách móc.",
+      "Thôi chỉnh lại vai một chút rồi thở đều; dù sao đây cũng là bộ khung duy nhất ta mang theo sang cả ngày mai."
+    ]
+  },
+  {
+    "id": "afternoon_small_win",
+    "time_slot": "afternoon",
+    "title": "Nghệ thuật hạ chuẩn cuối ngày",
+    "topic": "kỳ vọng và sự chấp nhận",
+    "tone": "cạn pin, điềm tĩnh kiểu chịu trận, tự trào",
+    "beats": [
+      "Buổi sáng ta đo giá trị bản thân bằng những mục tiêu vĩ đại; buổi chiều ta vui vẻ vỗ tay nếu gửi xong một tệp đính kèm không quên file.",
+      "Hạ tiêu chuẩn xuống ngang mặt đất không hẳn là buông xuôi; đó là chiến lược giảm ma sát để vượt qua khúc cua cuối ngày.",
+      "Xong được một việc nhỏ lúc năm giờ kém bỗng mang lại cảm giác nhẹ nhõm khó tin, cứ như mình vừa giải cứu cả tuần làm việc.",
+      "Kết thúc buổi chiều trong trạng thái còn nguyên vẹn sự tỉnh táo và một chút hài hước đã là cái kết khá tử tế rồi."
+    ]
+  },
+  {
+    "id": "evening_free_time_dilemma",
+    "time_slot": "evening",
+    "title": "Nghịch lý của sự rảnh rỗi buổi tối",
+    "topic": "thời gian rảnh buổi tối",
+    "tone": "thả lỏng, dí dỏm thân mật, phân vân",
+    "beats": [
+      "Cả ngày ta mong tới tối để được làm mọi thứ mình thích, rồi khi tối thật sự tới ta lại ngồi phân vân mất nửa tiếng xem mình thích gì.",
+      "Nghỉ ngơi tưởng dễ mà hóa ra cũng cần năng khiếu; bằng chứng là nhiều tối ta loay hoay chọn phim lâu hơn cả thời lượng bộ phim đó.",
+      "Đôi lúc ta mở máy lên với ý định thư giãn nhẹ nhàng, rồi bằng một phép màu nào đó lại đang đọc bài phân tích dài ba nghìn chữ về chuyện chẳng liên quan.",
+      "Thôi kệ, tự do buổi tối đẹp nhất ở chỗ ta có toàn quyền lãng phí nó theo cách vô hại nhất với chính mình."
+    ]
+  },
+  {
+    "id": "evening_early_sleep_promise",
+    "time_slot": "evening",
+    "title": "Lời thề tối nay đi ngủ sớm",
+    "topic": "hứa đi ngủ sớm",
+    "tone": "thả lỏng, dí dỏm thân mật, phân vân",
+    "beats": [
+      "Tám giờ tối là thời điểm con người trung thực nhất với ước mơ ngủ sớm, và cũng là lúc lời hứa ấy còn nguyên vẹn chưa sứt mẻ.",
+      "Chỉ cần xem nốt một đoạn ngắn rồi tắt máy là câu thần chú đã làm sụp đổ biết bao kế hoạch sinh hoạt lành mạnh trong lịch sử.",
+      "Kỳ lạ là cảm giác buồn ngủ luôn ghé thăm rất đúng giờ khi ta ngồi trên ghế, nhưng lại biến mất bí ẩn ngay khoảnh khắc ta nằm xuống giường.",
+      "Bản thân lúc tám giờ tối luôn rất thương bản thân lúc bảy giờ sáng mai, chỉ tiếc quyền quyết định cuối cùng lại nằm trong tay bản thân lúc nửa đêm."
+    ]
+  },
+  {
+    "id": "evening_half_rest",
+    "time_slot": "evening",
+    "title": "Chế độ nửa nghỉ nửa áy náy",
+    "topic": "nghỉ ngơi không trọn vẹn",
+    "tone": "thả lỏng, dí dỏm thân mật, phân vân",
+    "beats": [
+      "Điều mệt mỏi nhất của buổi tối không phải là làm thêm việc, mà là đang nghỉ nhưng đầu óc vẫn lảng vảng kiểm tra xem mình có đang lười quá không.",
+      "Nếu đã chọn nghỉ thì cứ nghỉ cho đường hoàng; vừa lướt màn hình vừa tự trách bản thân chỉ khiến ta vừa không làm được gì vừa chẳng thấy vui.",
+      "Một ngày không cần phải kết thúc bằng chiến công lớn, đôi khi chỉ cần một bữa tối ấm bụng và vài phút không phải trả lời ai.",
+      "Đóng bớt vài cửa sổ trong đầu cũng giống tắt đèn phòng không dùng tới: không thay đổi thế giới nhưng đỡ hao điện hơn hẳn."
+    ]
+  },
+  {
+    "id": "evening_dinner_comfort",
+    "time_slot": "evening",
+    "title": "Sự hào phóng sau bữa tối",
+    "topic": "tâm trạng dịu lại buổi tối",
+    "tone": "thả lỏng, dí dỏm thân mật, phân vân",
+    "beats": [
+      "Những chuyện buổi chiều tưởng như nan giải không lối thoát, sau bữa tối bỗng thu nhỏ lại thành vài rắc rối khá bình thường.",
+      "Hóa ra phần lớn sự bi quan lúc năm giờ chiều không bắt nguồn từ triết lý sâu xa nào, mà chỉ từ lượng đường huyết tụt nhẹ.",
+      "Buổi tối có tài xoa dịu góc cạnh của cả ngày dài, khiến ta bỗng thấy mấy việc hồi sáng cũng không đáng căng thẳng đến thế.",
+      "Giữ lại một chút thong thả này cho tối nay, ngày mai muốn nghiêm trọng hóa vấn đề thì sáng mai tính tiếp."
+    ]
+  },
+  {
+    "id": "evening_infinite_scroll",
+    "time_slot": "evening",
+    "title": "Chuyến du lịch bằng ngón tay cái",
+    "topic": "lướt tin và thư giãn",
+    "tone": "thả lỏng, dí dỏm thân mật, phân vân",
+    "beats": [
+      "Lướt qua ba mươi mẩu chuyện ngắn trong mười phút giúp ta biết thêm đủ thứ vụn vặt và quên sạch lý do ban đầu mình cầm điện thoại lên.",
+      "Càng cố tìm một nội dung thật sự thú vị để kết thúc buổi tối, ta lại càng có nguy cơ kẹt trong vòng lặp thêm một bài nữa thôi.",
+      "Đặt màn hình xuống năm phút nghe tưởng lâu, nhưng thường chỉ hai phút sau đầu óc đã tự thấy dễ thở hơn một bậc.",
+      "Đêm chưa muộn hẳn, dừng lướt đúng lúc là món quà nhỏ hiếm hoi mà tối nay có thể tặng miễn phí cho đôi mắt."
+    ]
+  },
+  {
+    "id": "late_night_1am_philosopher",
+    "time_slot": "late_night",
+    "title": "Triết gia lúc nửa đêm",
+    "topic": "ý chí đổi đời lúc khuya",
+    "tone": "trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh",
+    "beats": [
+      "Sau mười một giờ đêm, thế giới bỗng yên tĩnh đến mức con người ta dễ nảy ra ý định làm lại cuộc đời một cách cực kỳ bài bản.",
+      "Sự quyết tâm lúc nửa đêm luôn rực rỡ và sắc bén lạ thường, phần lớn vì nó biết chắc sáng mai mình không phải là người thức dậy thực hiện.",
+      "Trong ánh sáng dịu của màn hình, mọi kế hoạch tập thể dục và đọc sách đều nghe thuyết phục như một bản tuyên ngôn không thể thất bại.",
+      "Thôi cứ ghi nhận tinh thần hào hiệp của triết gia đêm khuya, rồi cất gọn nó lên kệ trước khi cơn buồn ngủ tới tịch thu hết bản thảo."
+    ]
+  },
+  {
+    "id": "late_night_old_memories",
+    "time_slot": "late_night",
+    "title": "Rạp chiếu lại ký ức lúc khuya",
+    "topic": "suy tư quá khứ về đêm",
+    "tone": "trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh",
+    "beats": [
+      "Khi phố xá tắt dần tiếng ồn, bộ não thường mở lại những tập phim ngắn về một câu nói hơi ngượng từ năm năm trước với độ phân giải rất cao.",
+      "Điều đáng mừng là hầu hết những người chứng kiến khoảnh khắc ngượng ngùng ấy giờ đều đang ngủ say và bận nhớ chuyện ngượng của riêng họ.",
+      "Đêm khuya hay phóng đại vài mảnh ký ức cũ thành cả một vở kịch lớn, trong khi dưới nắng sáng chúng chỉ đáng cỡ một câu chuyện phiếm.",
+      "Coi như rạp chiếu phim nội tâm đêm nay đã hết suất; tắt máy đi ngủ để khỏi phải tự mua vé xem thêm phần hậu truyện."
+    ]
+  },
+  {
+    "id": "late_night_borrowed_tomorrow",
+    "time_slot": "late_night",
+    "title": "Khoản vay không thế chấp từ sáng mai",
+    "topic": "thức khuya và cái giá sáng hôm sau",
+    "tone": "trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh",
+    "beats": [
+      "Mỗi tiếng thức khuya yên ả là một giờ tự do tuyệt đối, chỉ hơi bất tiện ở chỗ hóa đơn thanh toán luôn được gửi thẳng về bảy giờ sáng mai.",
+      "Ta yêu sự tĩnh lặng của đêm muộn vì không ai đòi hỏi gì ở mình, quên mất rằng chính mình sáng mai sẽ là chủ nợ khó tính nhất.",
+      "Càng khuya ta càng tin mình đủ sức ngủ ít mà vẫn tỉnh táo, một niềm tin dũng cảm đã bị thực tế bác bỏ đều đặn hàng trăm lần.",
+      "Ngủ sớm hơn dự định mười lăm phút lúc này có thể không đổi được vũ trụ, nhưng chắc chắn cứu được tâm trạng của buổi sáng ngày mai."
+    ]
+  },
+  {
+    "id": "late_night_quiet_screen",
+    "time_slot": "late_night",
+    "title": "Ánh đèn màn hình giữa phòng tối",
+    "topic": "ngồi máy khuya",
+    "tone": "trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh",
+    "beats": [
+      "Ngồi trước màn hình lúc khuya mang lại cảm giác như người gác hải đăng cô độc, dù đôi khi thứ ta đang canh giữ chỉ là một danh sách phát nhạc.",
+      "Sự yên ắng sau nửa đêm khiến suy nghĩ trở nên dịu dàng và rõ nét hơn, miễn là ta không cố giải quyết cả tương lai năm năm chỉ trong một tối.",
+      "Có những câu hỏi lớn không cần câu trả lời lúc nửa đêm; chúng chỉ cần một giấc ngủ đủ sâu để tự thu nhỏ lại vừa tầm tay.",
+      "Nếu không còn việc gì thật sự cần ánh sáng màn hình, hãy để con trỏ chuột nghỉ phép cùng mình cho tròn một ngày."
+    ]
+  },
+  {
+    "id": "late_night_gentle_closing",
+    "time_slot": "late_night",
+    "title": "Khép lại một ngày chưa hoàn hảo",
+    "topic": "khép lại ngày dài",
+    "tone": "trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh",
+    "beats": [
+      "Hiếm có ngày nào kết thúc đúng y như bản nháp ta vẽ ra hồi sáng, và điều an ủi là phần lớn những ngày đáng nhớ đều hơi lệch kịch bản.",
+      "Đi hết một ngày mà không đánh mất khiếu hài hước trước sự lộn xộn của đời sống đã là một kiểu bản lĩnh khá lặng lẽ.",
+      "Những việc còn dang dở sẽ không tự biến mất trong đêm, nhưng cũng chẳng chạy đi đâu nếu ta cho phép mình nhắm mắt nghỉ ngơi.",
+      "Chúc bản thân một giấc ngủ sâu không mộng mị deadline — mọi chuyện lớn lao khác xin hẹn bàn tiếp sau ly nước sáng mai."
+    ]
+  }
+]
