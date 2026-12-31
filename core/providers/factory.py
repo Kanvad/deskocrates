@@ -1,0 +1,24 @@
+"""Factory for instantiating optional AI providers from AppConfig."""
+
+from __future__ import annotations
+
+from core.models import AppConfig
+from core.providers.base import QuoteProvider
+from core.providers.ollama import OllamaProvider
+from core.providers.openai_compat import OpenAICompatibleProvider
+
+
+def create_ai_provider(config: AppConfig) -> QuoteProvider | None:
+    if config.source_mode == "ollama":
+        return OllamaProvider(
+            base_url=config.ollama_url,
+            model=config.ollama_model,
+            keep_alive=config.ollama_keep_alive,
+        )
+    if config.source_mode == "openai_compat":
+        return OpenAICompatibleProvider(
+            base_url=config.api_base_url,
+            model=config.api_model,
+            api_key=config.api_key,
+        )
+    return None
