@@ -5,12 +5,14 @@
 ### Từ bản đầy đủ `.tar.gz` (Khuyến nghị cho người dùng cuối)
 
 ```bash
-tar -xzf Deskocrates-0.2.0-linux-x86_64-full.tar.gz
-cd Deskocrates-0.2.0-linux-x86_64
+tar -xzf Deskocrates-<version>-linux-x86_64-full.tar.gz
+cd Deskocrates-<version>-linux-x86_64
 sha256sum -c SHA256SUMS.txt
 chmod +x Deskocrates-x86_64.AppImage
 ./Deskocrates-x86_64.AppImage
 ```
+
+Thay `<version>` bằng phiên bản phát hành tương ứng (theo tên gói tải về).
 
 Tệp `deskocrates.gguf` nằm sẵn cùng thư mục nên khi bật chế độ **AI Nội bộ (GGUF)**, ứng dụng tự động nhận model và nạp kho câu dự trữ ở nền.
 
