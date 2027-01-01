@@ -315,7 +315,7 @@ def render_icon(name: str, color: QColor, size: int = 16) -> QIcon:
 def build_app_icon(active: bool = True, busy: bool = False) -> QIcon:
     """Paint a crisp Deskocrates 'D' badge supporting active, paused, and refilling states."""
     icon = QIcon()
-    for size in (32, 64):
+    for size in (32, 64, 128):
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.GlobalColor.transparent)
 
@@ -330,13 +330,6 @@ def build_app_icon(active: bool = True, busy: bool = False) -> QIcon:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(bg_color)
         painter.drawRoundedRect(QRectF(4, 4, 56, 56), 13, 13)
-
-        # Subtle inner ring for crisp separation on dark/light panels
-        border_pen = QPen(QColor(255, 255, 255, 38))
-        border_pen.setWidthF(1.5)
-        painter.setPen(border_pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(5, 5, 54, 54), 12, 12)
 
         # Glyph 'D'
         fg = QColor(255, 255, 255, 255 if active else 185)
