@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
+import socket
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -20,17 +21,68 @@ from ui.notifier import send_desktop_notification
 APP_ROOT = Path(__file__).resolve().parent
 
 
-def _acquire_single_instance_lock() -> TextIO | None:
-    runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
-    lock_path = runtime_dir / f"deskocrates-{os.getuid()}.lock"
-    handle = open(lock_path, "w", encoding="utf-8")
+def _runtime_dir() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+
+
+def _default_lock_path() -> Path:
+    return _runtime_dir() / f"deskocrates-{os.getuid()}.lock"
+
+
+def _default_socket_path() -> Path:
+    return _runtime_dir() / f"deskocrates-{os.getuid()}.sock"
+
+
+def _acquire_single_instance_lock(lock_path: Path | None = None) -> TextIO | None:
+    target = lock_path or _default_lock_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(target, os.O_CREAT | os.O_RDWR, 0o600)
+    handle = os.fdopen(fd, "r+", encoding="utf-8")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        handle.write(str(os.getpid()))
+        handle.seek(0)
+        handle.truncate(0)
+        handle.write(f"{os.getpid()}\n")
         handle.flush()
         return handle
     except OSError:
         handle.close()
+        return None
+
+
+def _notify_existing_instance(socket_path: Path | None = None) -> bool:
+    target = socket_path or _default_socket_path()
+    if not target.exists():
+        return False
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(1.0)
+    try:
+        sock.connect(str(target))
+        sock.sendall(b"SHOW\n")
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def _create_activation_server(socket_path: Path) -> socket.socket | None:
+    socket_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if socket_path.exists():
+            socket_path.unlink()
+    except OSError:
+        return None
+
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        server.bind(str(socket_path))
+        os.chmod(socket_path, 0o600)
+        server.listen(4)
+        server.setblocking(False)
+        return server
+    except OSError:
+        server.close()
         return None
 
 
@@ -72,9 +124,13 @@ def main(argv: list[str] | None = None) -> int:
 
     lock_handle = _acquire_single_instance_lock()
     if lock_handle is None:
-        print("Deskocrates đang chạy sẵn ở chế độ nền.")
+        if _notify_existing_instance():
+            print("Đã đánh thức cửa sổ Deskocrates đang chạy.")
+        else:
+            print("Deskocrates đang chạy sẵn ở chế độ nền.")
         return 0
 
+    from PyQt6.QtCore import QSocketNotifier
     from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
     from ui.main_window import MainWindow
@@ -95,12 +151,48 @@ def main(argv: list[str] | None = None) -> int:
         app_root=APP_ROOT,
         tray=tray,
     )
+
+    sock_path = _default_socket_path()
+    activation_server = _create_activation_server(sock_path)
+    notifier: QSocketNotifier | None = None
+    if activation_server is not None:
+        def _on_activation() -> None:
+            while True:
+                try:
+                    conn, _ = activation_server.accept()
+                except BlockingIOError:
+                    break
+                except OSError:
+                    break
+                with conn:
+                    try:
+                        data = conn.recv(64)
+                    except OSError:
+                        data = b""
+                    if b"SHOW" in data:
+                        window.show_and_focus()
+
+        notifier = QSocketNotifier(
+            activation_server.fileno(),
+            QSocketNotifier.Type.Read,
+            app,
+        )
+        notifier.activated.connect(_on_activation)
+
     if not args.minimized or tray is None:
         window.show()
 
     try:
         return app.exec()
     finally:
+        if notifier is not None:
+            notifier.setEnabled(False)
+        if activation_server is not None:
+            activation_server.close()
+            try:
+                sock_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         lock_handle.close()
 
 

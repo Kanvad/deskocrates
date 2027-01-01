@@ -637,14 +637,17 @@ class MainWindow(QMainWindow):
             self._invalidate_prefetch()
             self._refresh_header_and_controls()
 
+    def show_and_focus(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self._refresh_header_and_controls()
+
     def toggle_visibility(self) -> None:
         if self.isVisible() and not self.isMinimized():
             self.hide()
         else:
-            self.show()
-            self.raise_()
-            self.activateWindow()
-            self._refresh_header_and_controls()
+            self.show_and_focus()
 
     def _shutdown_workers(self) -> None:
         self._quitting = True
