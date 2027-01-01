@@ -44,6 +44,12 @@ def detect_physical_cpu_cores() -> tuple[int, int]:
     return physical, logical
 
 
+def default_cpu_threads() -> int:
+    """Return default thread count leaving one logical thread free for OS/UI."""
+    _, logical = detect_physical_cpu_cores()
+    return max(1, min(logical - 1, 8))
+
+
 def resolve_llama_binary(explicit_path: str | Path | None = None) -> Path | None:
     """Locate bundled bin/llama-completion (inside repo or AppImage) or system fallback."""
     candidates: list[Path] = []
@@ -222,11 +228,9 @@ class LlamaCppProvider(QuoteProvider):
         self.use_prompt_cache = use_prompt_cache
 
     def resolve_threads(self) -> tuple[int, int]:
-        _, logical = detect_physical_cpu_cores()
         if self.configured_threads > 0:
             return self.configured_threads, self.configured_threads
-        # Leave one logical thread free so the UI and OS stay responsive.
-        optimal = max(1, min(logical - 1, 8))
+        optimal = default_cpu_threads()
         return optimal, optimal
 
     def build_command(
