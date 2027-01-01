@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PY_DIR="$(find "$APPDIR/usr/lib" -maxdepth 1 -type d -name 'python3.*' | head -n 1)"
+
+if [[ -z "${PY_DIR}" ]]; then
+    echo "Lỗi AppImage: không tìm thấy thư viện Python trong $APPDIR/usr/lib" >&2
+    exit 1
+fi
+
+export DESKOCRATES_HOST_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+export PYTHONHOME="$APPDIR/usr"
+export PYTHONPATH="$APPDIR/usr/share/deskocrates:$PY_DIR:$PY_DIR/lib-dynload:$PY_DIR/site-packages"
+export PYTHONNOUSERSITE=1
+export PYTHONDONTWRITEBYTECODE=1
+
+export QT_PLUGIN_PATH="$APPDIR/usr/lib/qt6/plugins"
+export DESKOCRATES_LLAMA_BIN="$APPDIR/usr/share/deskocrates/bin/llama-completion"
+
+exec "$APPDIR/usr/bin/python3" "$APPDIR/usr/share/deskocrates/app.py" "$@"

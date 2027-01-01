@@ -7,15 +7,16 @@
 - **Giọng điệu thay đổi theo 5 khung giờ:** Sáng sắc sảo nhịp nhanh, Trưa lơ mơ buồn ngủ, Chiều cạn pin tự trào, Tối thả lỏng dí dỏm, Khuya trầm lắng rồi bẻ lái cuối câu.
 - **Các câu liên kết thành mạch:** Thay vì chọn câu rời rạc, ứng dụng đi theo từng mạch suy tư (3–4 nhịp) hoặc truyền lịch sử gần nhất cho AI để câu sau nối ý câu trước.
 - **Chạy ngay hoàn toàn Offline:** Đi kèm kho mạch biên soạn sẵn và bộ lọc chống trùng lặp, không cần API key hay kết nối mạng.
-- **Hỗ trợ AI nhẹ tùy chọn:** Tích hợp Ollama local (tự xả RAM sau khi sinh câu nhờ `keep_alive`) và các API chuẩn OpenAI-compatible, tự động quay về chế độ Offline nếu lỗi.
+- **Nhúng sẵn AI GGUF nội bộ (không cần Ollama):** Đóng kèm binary `llama.cpp` mỏng tối ưu CPU (`bin/llama-completion`), lưu KV Cache trên RAM `tmpfs`, tự sinh trước ngầm 1 câu (`Prefetch`) để phản hồi tức thì 0ms và xả sạch 100% RAM model sau khi sinh câu. Vẫn hỗ trợ tùy chọn Ollama hoặc API chuẩn OpenAI-compatible.
+- **Đóng gói 1 file AppImage độc lập:** Kèm bộ công cụ tạo `Deskocrates-x86_64.AppImage` tự chứa Python, PyQt6, D-Bus và `llama.cpp`.
 - **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji, không phụ thuộc file icon ảnh ngoài), thu gọn xuống System Tray và gửi thông báo gốc qua D-Bus (`org.freedesktop.Notifications`, dự phòng `notify-send`).
 
 ## Yêu cầu hệ thống
 
 - Linux desktop có D-Bus Notifications (đã thử nghiệm trên KDE Plasma / Wayland)
 - Python 3.10+
-- `PyQt6` và `dbus-python` (hoặc `notify-send`)
-- *(Tùy chọn)* `ollama` nếu muốn chạy model nhẹ tự fine-tune ở máy
+- `PyQt6` và `dbus-python` (hoặc `notify-send`) — *không cần cài nếu chạy bản `.AppImage`*
+- *(Tùy chọn)* Tệp model `.gguf` đặt cạnh `Deskocrates-x86_64.AppImage` hoặc trong `~/.local/share/deskocrates/models/` nếu muốn dùng AI GGUF nội bộ
 
 ## Bắt đầu nhanh
 
@@ -23,6 +24,13 @@
 git clone https://github.com/Kanvad/deskocrates.git
 cd deskocrates
 ./run.sh
+```
+
+Để đóng gói thành 1 file **AppImage** hoàn chỉnh (đã nhúng sẵn `bin/llama-completion`, không cần chạy `ollama serve`):
+
+```bash
+python3 packaging/appimage/build_appimage.py --link-model
+./dist/Deskocrates-x86_64.AppImage
 ```
 
 Hoặc chạy trực tiếp bằng Python:

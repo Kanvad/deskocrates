@@ -42,6 +42,7 @@ Hệ thống không chỉ thay đổi chủ đề mà còn thay đổi sắc th�
   - So sánh độ tương đồng n-gram với 30 câu gần nhất để chặn lặp ý.
 - **`core/providers/`**:
   - `offline_arc.py`: Nguồn mặc định 0ms, dùng `ArcEngine`.
+  - `llama_cpp.py`: Gọi trực tiếp binary mỏng `bin/llama-completion` đọc tệp `.gguf` qua `mmap` mà không cần daemon nền. Tối ưu prompt tiền tố cố định kết hợp `--prompt-cache` trên `tmpfs` (`$XDG_RUNTIME_DIR`) để giảm >50% thời gian đọc prompt mà vẫn trả 100% RAM model về 0 MB sau mỗi lần sinh.
   - `ollama.py`: Gọi API `/api/chat` của Ollama local với `keep_alive` ngắn (mặc định `10s`) để giải phóng RAM ngay sau khi sinh câu.
   - `openai_compat.py`: Gọi bất kỳ endpoint chuẩn `/chat/completions` nào (Gemini OpenAI-compatible, OpenAI, Groq, v.v.) chỉ bằng thư viện chuẩn `urllib`.
 - **`core/storage.py`**: Lưu cấu hình tại `~/.config/deskocrates/config.json` và lịch sử/trạng thái mạch bằng SQLite tại `~/.local/share/deskocrates/history.db`.

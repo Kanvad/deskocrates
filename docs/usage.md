@@ -25,10 +25,22 @@ Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để ch�
 - **Khởi động cùng hệ thống:** Tự tạo hoặc xóa tệp `.desktop` trong `~/.config/autostart/deskocrates.desktop`.
 - **Nguồn sinh câu:**
   - `Offline Mạch`: Chạy 100% offline từ `data/arcs_vi.json`, phản hồi tức thì.
-  - `Ollama Local (Hybrid)`: Gọi model nhẹ chạy local qua Ollama (ví dụ model tự fine-tune `deskocrates`), tự giải phóng RAM sau `keep_alive` giây. Nếu Ollama chưa chạy hoặc câu sinh ra không đạt chuẩn, tự động quay về `Offline Mạch`.
+  - `AI Nội bộ GGUF (nhúng sẵn, không cần Ollama)`: Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` đi kèm ứng dụng (không cần cài hay chạy `ollama serve`). Ứng dụng tự lưu KV Cache phần hướng dẫn tĩnh trên RAM `tmpfs`, tự ngầm sinh trước 1 câu kế tiếp (`Prefetch`) để bấm là hiện ngay 0ms, và giải phóng 100% RAM của model ngay khi tiến trình con kết thúc. Nếu để trống đường dẫn model, ứng dụng tự tìm `deskocrates.gguf` đặt cạnh file `.AppImage` hoặc trong `~/.local/share/deskocrates/models/`.
+  - `Ollama Local (Hybrid)`: Gọi model nhẹ chạy local qua Ollama, tự giải phóng RAM sau `keep_alive` giây.
   - `API Tương thích OpenAI (Hybrid)`: Hỗ trợ các endpoint chuẩn OpenAI-compatible (như Gemini OpenAI-compatible endpoint). Tự động fallback về `Offline Mạch` khi mất mạng.
 
-## 4. Vị trí dữ liệu người dùng
+## 4. Chạy và đóng gói bản AppImage độc lập
+
+Để tạo file `dist/Deskocrates-x86_64.AppImage` tự chứa toàn bộ Python, PyQt6, D-Bus và `bin/llama-completion`:
+
+```bash
+# Tự động biên dịch bin/llama-completion (-march=native) nếu chưa có và đóng gói AppImage
+python3 packaging/appimage/build_appimage.py --link-model
+```
+
+Khi mang sang thư mục hoặc máy Linux khác, đặt tệp model `.gguf` (ví dụ `deskocrates.gguf`) **nằm cùng thư mục ở bên ngoài file `.AppImage`** (không nén vào trong SquashFS để hệ điều hành `mmap` trực tiếp tốc độ cao), sau đó chạy trực tiếp `./Deskocrates-x86_64.AppImage`.
+
+## 5. Vị trí dữ liệu người dùng
 
 - Cấu hình: `~/.config/deskocrates/config.json`
 - Cơ sở dữ liệu lịch sử & trạng thái mạch: `~/.local/share/deskocrates/history.db`

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Deskocrates
+GenericName=Triết lý định kỳ theo khung giờ
+Comment=Thông báo triết lý ngắn, hài hước bằng tiếng Việt theo khung giờ (chạy AI GGUF nội bộ)
+Exec=deskocrates
+Icon=deskocrates
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-AppImage-Name=Deskocrates
