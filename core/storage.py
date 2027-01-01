@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-import json
-import logging
 import os
-import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterator
 
+from core.config_store import load_config_file, save_config_file
 from core.context import TIME_SLOTS
 from core.models import AppConfig, ArcState, QuoteResult
+from core.schema import SCHEMA_SQL
 
-logger = logging.getLogger(__name__)
 APP_SLUG = "deskocrates"
 
 
@@ -59,100 +57,15 @@ class Storage:
     def _init_db(self) -> None:
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS quotes_history (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    text TEXT NOT NULL,
-                    time_slot TEXT NOT NULL,
-                    notification_title TEXT NOT NULL,
-                    arc_id TEXT,
-                    arc_title TEXT,
-                    beat_index INTEGER,
-                    beat_total INTEGER,
-                    source TEXT NOT NULL,
-                    is_favorite INTEGER NOT NULL DEFAULT 0,
-                    created_at TEXT NOT NULL
-                );
-
-                CREATE INDEX IF NOT EXISTS idx_quotes_history_created_at
-                    ON quotes_history(created_at);
-
-                CREATE TABLE IF NOT EXISTS arc_state (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    active_arc_id TEXT,
-                    active_time_slot TEXT,
-                    next_beat_index INTEGER NOT NULL DEFAULT 0,
-                    updated_at TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS arc_usage (
-                    arc_id TEXT PRIMARY KEY,
-                    last_used_at TEXT NOT NULL,
-                    use_count INTEGER NOT NULL DEFAULT 1
-                );
-
-                CREATE TABLE IF NOT EXISTS quote_pool (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    time_slot TEXT NOT NULL,
-                    text TEXT NOT NULL,
-                    notification_title TEXT NOT NULL,
-                    source TEXT NOT NULL,
-                    model_fingerprint TEXT NOT NULL,
-                    arc_title TEXT,
-                    created_at TEXT NOT NULL,
-                    consumed_at TEXT
-                );
-
-                CREATE INDEX IF NOT EXISTS idx_quote_pool_slot_consumed
-                    ON quote_pool(time_slot, consumed_at, id);
-                """
-            )
+            conn.executescript(SCHEMA_SQL)
 
     # --- Config ---
 
     def load_config(self) -> AppConfig:
-        if not self.config_path.exists():
-            return AppConfig()
-        try:
-            data = json.loads(self.config_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return AppConfig.from_dict(data)
-            logger.warning("Invalid config root type in %s; using defaults.", self.config_path)
-        except json.JSONDecodeError as exc:
-            backup_path = self.config_path.with_name(f"{self.config_path.name}.corrupt.bak")
-            try:
-                shutil.copy2(self.config_path, backup_path)
-                os.chmod(backup_path, 0o600)
-                logger.warning(
-                    "Corrupt JSON in %s (%s); backed up to %s and using defaults.",
-                    self.config_path,
-                    exc,
-                    backup_path,
-                )
-            except OSError:
-                logger.warning("Corrupt JSON in %s (%s); using defaults.", self.config_path, exc)
-        except (OSError, TypeError, ValueError) as exc:
-            logger.warning("Could not read %s (%s); using defaults.", self.config_path, exc)
-        return AppConfig()
+        return load_config_file(self.config_path)
 
     def save_config(self, config: AppConfig) -> None:
-        self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.config_path.with_suffix(".tmp")
-        payload = json.dumps(config.to_dict(), ensure_ascii=False, indent=2) + "\n"
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-            os.chmod(tmp_path, 0o600)
-            os.replace(tmp_path, self.config_path)
-            os.chmod(self.config_path, 0o600)
-        except Exception:
-            try:
-                tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise
+        save_config_file(self.config_path, config)
 
     # --- Quote History ---
 
