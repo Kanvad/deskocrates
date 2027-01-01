@@ -111,6 +111,45 @@ class TestOrchestrator(unittest.TestCase):
             self.assertEqual(len(favs), 1)
             self.assertEqual(favs[0].record_id, quote.record_id)
 
+    def test_prefetch_does_not_mutate_db_until_committed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(
+                db_path=Path(tmp) / "history.db",
+                config_path=Path(tmp) / "config.json",
+            )
+            stub = _StubProvider(
+                [
+                    "Chín giờ sáng mở năm tab tài liệu để lấy khí thế rồi quay sang lau lại bàn phím rất kỹ."
+                ]
+            )
+            orch = QuoteOrchestrator(
+                storage=storage,
+                ai_provider_factory=lambda _cfg: stub,
+            )
+            # Offline mode never prefetches
+            self.assertIsNone(
+                orch.prefetch_ai_candidate(
+                    config=AppConfig(source_mode="offline"),
+                    now=datetime(2027, 1, 1, 9, 0),
+                )
+            )
+            self.assertEqual(len(storage.get_recent_quotes()), 0)
+
+            candidate = orch.prefetch_ai_candidate(
+                config=AppConfig(source_mode="llama_cpp"),
+                now=datetime(2027, 1, 1, 9, 0),
+            )
+            self.assertIsNotNone(candidate)
+            assert candidate is not None
+            self.assertIsNone(candidate.record_id)
+            self.assertEqual(len(storage.get_recent_quotes()), 0)
+
+            delivery_time = datetime(2027, 1, 1, 9, 30)
+            saved = orch.commit_prefetched_quote(candidate, now=delivery_time)
+            self.assertIsNotNone(saved.record_id)
+            self.assertEqual(saved.created_at, "2027-01-01T09:30:00")
+            self.assertEqual(len(storage.get_recent_quotes()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

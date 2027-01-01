@@ -106,3 +106,36 @@ class QuoteOrchestrator:
                 result.fallback_reason = fallback_reason
 
         return self.storage.save_quote(result)
+
+    def prefetch_ai_candidate(
+        self,
+        config: AppConfig | None = None,
+        now: datetime | None = None,
+    ) -> QuoteResult | None:
+        """Pre-generate and validate one AI quote in the background without saving to DB.
+
+        Returns None for offline mode or on provider failure so history and offline
+        arc state are never mutated until a quote is actually delivered.
+        """
+        cfg = config or self.storage.load_config()
+        if cfg.source_mode == "offline" or self.ai_provider_factory is None:
+            return None
+
+        ai_provider = self.ai_provider_factory(cfg)
+        if ai_provider is None:
+            return None
+
+        ts = now or datetime.now()
+        context = self.build_current_context(ts)
+        candidate, _ = self._try_ai_provider(ai_provider, context)
+        return candidate
+
+    def commit_prefetched_quote(
+        self,
+        quote: QuoteResult,
+        now: datetime | None = None,
+    ) -> QuoteResult:
+        """Persist a previously prefetched quote using its actual delivery timestamp."""
+        ts = now or datetime.now()
+        quote.created_at = ts.isoformat(timespec="seconds")
+        return self.storage.save_quote(quote)

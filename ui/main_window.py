@@ -61,6 +61,33 @@ class _QuoteWorker(QThread):
             self.failed_quote.emit(str(exc))
 
 
+class _PrefetchWorker(QThread):
+    finished_prefetch = pyqtSignal(object, str, str)
+
+    def __init__(
+        self,
+        orchestrator: QuoteOrchestrator,
+        config: AppConfig,
+        time_slot: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._orchestrator = orchestrator
+        self._config = AppConfig.from_dict(config.to_dict())
+        self.source_mode = self._config.source_mode
+        self.time_slot = time_slot
+
+    def run(self) -> None:
+        try:
+            candidate = self._orchestrator.prefetch_ai_candidate(
+                config=self._config,
+                now=datetime.now(),
+            )
+        except Exception:  # noqa: BLE001
+            candidate = None
+        self.finished_prefetch.emit(candidate, self.source_mode, self.time_slot)
+
+
 class MainWindow(QMainWindow):
     """Minimal plain-text desktop window synced with KDE System Tray."""
 
@@ -81,6 +108,10 @@ class MainWindow(QMainWindow):
         self._current_quote: QuoteResult | None = None
         self._favorites_only = False
         self._worker: _QuoteWorker | None = None
+        self._prefetch_worker: _PrefetchWorker | None = None
+        self._prefetched_quote: QuoteResult | None = None
+        self._prefetched_mode: str = ""
+        self._consume_prefetch_on_finish = False
         self._quitting = False
         self._remaining_seconds = self.config.interval_minutes * 60
 
@@ -98,6 +129,7 @@ class MainWindow(QMainWindow):
         self._tick_timer.start()
 
         self._refresh_header_and_controls()
+        QTimer.singleShot(1500, self._maybe_start_prefetch)
 
     def _build_ui(self) -> None:
         central = QWidget(self)
@@ -314,14 +346,87 @@ class MainWindow(QMainWindow):
             )
 
     def _on_second_tick(self) -> None:
+        now = datetime.now()
         if self.config.enabled:
             if self._remaining_seconds > 0:
                 self._remaining_seconds -= 1
+            if (
+                0 < self._remaining_seconds <= 90
+                and self.config.source_mode != "offline"
+                and not is_in_quiet_hours(now, self.config)
+            ):
+                self._maybe_start_prefetch()
             if self._remaining_seconds <= 0:
                 self._remaining_seconds = self.config.interval_minutes * 60
-                if not is_in_quiet_hours(datetime.now(), self.config):
+                if not is_in_quiet_hours(now, self.config):
                     self.trigger_quote(manual=False)
         self._refresh_header_and_controls()
+
+    def _invalidate_prefetch(self) -> None:
+        self._prefetched_quote = None
+        self._prefetched_mode = ""
+
+    def _has_valid_prefetch(self, now: datetime) -> bool:
+        return (
+            self._prefetched_quote is not None
+            and self.config.source_mode != "offline"
+            and self._prefetched_mode == self.config.source_mode
+            and self._prefetched_quote.time_slot == resolve_time_slot(now)
+        )
+
+    def _maybe_start_prefetch(self) -> None:
+        if self._quitting or self.config.source_mode == "offline":
+            return
+        if self._worker is not None and self._worker.isRunning():
+            return
+        if self._prefetch_worker is not None and self._prefetch_worker.isRunning():
+            return
+
+        now = datetime.now()
+        if self._has_valid_prefetch(now):
+            return
+        # Drop stale buffer from a previous time slot before warming up a fresh one
+        self._invalidate_prefetch()
+
+        slot = resolve_time_slot(now)
+        self._prefetch_worker = _PrefetchWorker(
+            self.orchestrator,
+            self.config,
+            time_slot=slot,
+            parent=self,
+        )
+        self._prefetch_worker.finished_prefetch.connect(self._on_prefetch_finished)
+        self._prefetch_worker.start()
+
+    def _on_prefetch_finished(
+        self,
+        candidate: object,
+        source_mode: str,
+        time_slot: str,
+    ) -> None:
+        now = datetime.now()
+        current_slot = resolve_time_slot(now)
+        valid_quote = (
+            candidate
+            if isinstance(candidate, QuoteResult)
+            and source_mode == self.config.source_mode
+            and time_slot == current_slot
+            else None
+        )
+
+        if self._consume_prefetch_on_finish:
+            self._consume_prefetch_on_finish = False
+            if valid_quote is not None:
+                saved = self.orchestrator.commit_prefetched_quote(valid_quote, now=now)
+                self._on_quote_ready(saved)
+            else:
+                # Prefetch missed or failed quality gate; fall back via normal worker
+                self._start_direct_quote_worker()
+            return
+
+        if valid_quote is not None:
+            self._prefetched_quote = valid_quote
+            self._prefetched_mode = source_mode
 
     def set_interval_minutes(self, minutes: int) -> None:
         clamped = max(1, min(360, int(minutes)))
@@ -344,21 +449,45 @@ class MainWindow(QMainWindow):
         mode = str(self.source_combo.currentData() or "offline")
         self.config.source_mode = mode
         self.storage.save_config(self.config)
+        self._invalidate_prefetch()
         self.status_label.setText(f"Đã chuyển nguồn sinh câu sang: {SOURCE_LABELS.get(mode, mode)}.")
+        QTimer.singleShot(500, self._maybe_start_prefetch)
 
-    def trigger_quote(self, manual: bool = True) -> None:
-        if self._worker is not None and self._worker.isRunning():
-            return
-
-        self.trigger_btn.setEnabled(False)
-        self.trigger_btn.setText("Đang chuẩn bị câu...")
-        if manual:
-            self._remaining_seconds = self.config.interval_minutes * 60
-
+    def _start_direct_quote_worker(self) -> None:
         self._worker = _QuoteWorker(self.orchestrator, self.config, parent=self)
         self._worker.finished_quote.connect(self._on_quote_ready)
         self._worker.failed_quote.connect(self._on_quote_error)
         self._worker.start()
+
+    def trigger_quote(self, manual: bool = True) -> None:
+        if (self._worker is not None and self._worker.isRunning()) or self._consume_prefetch_on_finish:
+            return
+
+        if manual:
+            self._remaining_seconds = self.config.interval_minutes * 60
+
+        now = datetime.now()
+        if self._has_valid_prefetch(now) and self._prefetched_quote is not None:
+            ready_quote = self._prefetched_quote
+            self._invalidate_prefetch()
+            saved = self.orchestrator.commit_prefetched_quote(ready_quote, now=now)
+            self._on_quote_ready(saved)
+            return
+
+        self.trigger_btn.setEnabled(False)
+        self.trigger_btn.setText("Đang chuẩn bị câu...")
+
+        if (
+            self._prefetch_worker is not None
+            and self._prefetch_worker.isRunning()
+            and self._prefetch_worker.source_mode == self.config.source_mode
+            and self._prefetch_worker.time_slot == resolve_time_slot(now)
+        ):
+            # Attach to the in-flight background worker instead of spawning a second 1.6 GB model
+            self._consume_prefetch_on_finish = True
+            return
+
+        self._start_direct_quote_worker()
 
     def _on_quote_ready(self, quote: QuoteResult) -> None:
         self.trigger_btn.setEnabled(True)
@@ -385,6 +514,8 @@ class MainWindow(QMainWindow):
         recent = self.storage.get_recent_quotes(limit=40, favorites_only=self._favorites_only)
         self._render_history_list(recent)
         self._refresh_header_and_controls()
+        if self.config.source_mode != "offline":
+            QTimer.singleShot(1500, self._maybe_start_prefetch)
 
     def _on_quote_error(self, message: str) -> None:
         self.trigger_btn.setEnabled(True)
@@ -434,7 +565,9 @@ class MainWindow(QMainWindow):
                 self.source_combo.setCurrentIndex(idx)
                 self.source_combo.blockSignals(False)
             self.status_label.setText("Đã lưu cài đặt.")
+            self._invalidate_prefetch()
             self._refresh_header_and_controls()
+            QTimer.singleShot(500, self._maybe_start_prefetch)
 
     def toggle_visibility(self) -> None:
         if self.isVisible() and not self.isMinimized():
