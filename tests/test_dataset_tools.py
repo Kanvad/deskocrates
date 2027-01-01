@@ -15,12 +15,17 @@ class TestDatasetTools(unittest.TestCase):
     def test_prepare_dataset_and_validate_seed(self) -> None:
         arcs = load_arcs()
         records = build_records_from_arcs(arcs, seed=7, include_transitions=True)
-        # 25 arcs * 4 beats + 25 cross-slot transitions = 125 records
-        self.assertEqual(len(records), 125)
+        expected_total = sum(len(a.beats) for a in arcs) + len(arcs)
+        self.assertEqual(len(records), expected_total)
 
         train_rows, val_rows = stratified_split(records, val_ratio=0.1, seed=7)
         self.assertEqual(len(train_rows) + len(val_rows), len(records))
         self.assertGreaterEqual(len(val_rows), 5)
+
+        # Ensure zero arc_id leakage between train and val splits
+        train_arcs = {str(r["meta"]["arc_id"]).split("__to__")[-1] for r in train_rows}
+        val_arcs = {str(r["meta"]["arc_id"]).split("__to__")[-1] for r in val_rows}
+        self.assertFalse(train_arcs & val_arcs)
 
         report = validate_records(records)
         self.assertEqual(report.rejected_schema, 0)

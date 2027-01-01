@@ -17,7 +17,7 @@ from core.storage import Storage
 class TestArcEngine(unittest.TestCase):
     def test_default_dataset_integrity_and_quality(self) -> None:
         arcs = load_arcs()
-        self.assertGreaterEqual(len(arcs), 25)
+        self.assertGreaterEqual(len(arcs), 100)
         slots_count = {slot: 0 for slot in TIME_SLOTS}
         gate = QualityGate()
         seen_texts: list[str] = []
@@ -35,7 +35,7 @@ class TestArcEngine(unittest.TestCase):
                 seen_texts.append(verdict.cleaned_text)
 
         for slot, count in slots_count.items():
-            self.assertGreaterEqual(count, 5, f"Time slot {slot} has fewer than 5 arcs")
+            self.assertGreaterEqual(count, 20, f"Time slot {slot} has fewer than 20 arcs")
 
     def test_arc_progression_and_slot_switch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
