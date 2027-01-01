@@ -217,7 +217,14 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(8, 10, 8, 8)
         layout.setSpacing(10)
 
-        # --- Source & Status ---
+        self._build_source_group(layout)
+        self._build_pool_group(layout)
+        self._build_advanced_group(layout)
+
+        layout.addStretch(1)
+        return tab
+
+    def _build_source_group(self, layout: QVBoxLayout) -> None:
         source_box = QGroupBox("Nguồn sinh câu (100% offline)")
         source_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         source_layout = QVBoxLayout(source_box)
@@ -265,7 +272,7 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(source_box)
 
-        # --- Rolling Pool Bars ---
+    def _build_pool_group(self, layout: QVBoxLayout) -> None:
         pool_box = QGroupBox("Kho câu dự trữ (tự dọn sau 7 ngày)")
         pool_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         pool_layout = QVBoxLayout(pool_box)
@@ -306,7 +313,7 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(pool_box)
 
-        # --- Advanced ---
+    def _build_advanced_group(self, layout: QVBoxLayout) -> None:
         adv_box = QGroupBox("Cấu hình nâng cao")
         adv_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         adv_form = QFormLayout(adv_box)
@@ -329,15 +336,11 @@ class SettingsDialog(QDialog):
 
         self.gguf_threads_spin = QSpinBox()
         self.gguf_threads_spin.setRange(0, 64)
-        self.gguf_threads_spin.setSpecialValueText(
-            "Tự động"
-        )
+        self.gguf_threads_spin.setSpecialValueText("Tự động")
         self.gguf_threads_spin.setValue(self._config.gguf_threads)
         adv_form.addRow("Số luồng CPU GGUF:", self.gguf_threads_spin)
 
         layout.addWidget(adv_box)
-        layout.addStretch(1)
-        return tab
 
     def _build_preview_config(self) -> AppConfig:
         preview = AppConfig.from_dict(self._config.to_dict())
