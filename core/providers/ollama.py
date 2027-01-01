@@ -13,6 +13,7 @@ from core.providers.base import (
     ProviderError,
     QuoteProvider,
     build_user_prompt,
+    validate_http_url,
 )
 
 
@@ -61,7 +62,7 @@ class OllamaProvider(QuoteProvider):
         cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
         del cancel_event
-        url = f"{self.base_url}/api/chat"
+        url = validate_http_url(f"{self.base_url}/api/chat")
         payload = self.build_payload(context, retry_hint=retry_hint)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import threading
+from urllib.parse import urlparse
 
 from core.models import ContextSnapshot, QuoteResult
 
@@ -79,6 +80,15 @@ def build_compact_merged_prompt(
 
 class ProviderError(RuntimeError):
     """Raised when an AI provider fails or is unreachable."""
+
+
+def validate_http_url(url: str) -> str:
+    """Ensure a URL uses http or https scheme and has a network host."""
+    cleaned = url.strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ProviderError(f"invalid_url_scheme: chỉ hỗ trợ http/https ({cleaned!r})")
+    return cleaned
 
 
 class QuoteProvider(ABC):

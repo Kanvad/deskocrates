@@ -13,6 +13,7 @@ from core.providers.base import (
     ProviderError,
     QuoteProvider,
     build_user_prompt,
+    validate_http_url,
 )
 
 
@@ -43,7 +44,7 @@ class OpenAICompatibleProvider(QuoteProvider):
         if not self.base_url or not self.model:
             raise ProviderError("missing_api_config")
 
-        url = f"{self.base_url}/chat/completions"
+        url = validate_http_url(f"{self.base_url}/chat/completions")
         payload = {
             "model": self.model,
             "temperature": 0.9,

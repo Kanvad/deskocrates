@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from core.models import AppConfig
 from core.providers.base import QuoteProvider
 from core.providers.llama_cpp import LlamaCppProvider
@@ -22,9 +24,10 @@ def create_ai_provider(config: AppConfig) -> QuoteProvider | None:
             keep_alive=config.ollama_keep_alive,
         )
     if config.source_mode == "openai_compat":
+        api_key = os.environ.get("DESKOCRATES_API_KEY", "").strip() or config.api_key
         return OpenAICompatibleProvider(
             base_url=config.api_base_url,
             model=config.api_model,
-            api_key=config.api_key,
+            api_key=api_key,
         )
     return None

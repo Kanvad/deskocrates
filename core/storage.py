@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
@@ -13,6 +15,7 @@ from typing import Iterator
 from core.models import AppConfig, ArcState, QuoteResult
 
 
+logger = logging.getLogger(__name__)
 APP_SLUG = "deskocrates"
 
 
@@ -44,9 +47,11 @@ class Storage:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
         try:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA journal_mode=WAL")
             with conn:
                 yield conn
         finally:
@@ -69,6 +74,9 @@ class Storage:
                     is_favorite INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE INDEX IF NOT EXISTS idx_quotes_history_created_at
+                    ON quotes_history(created_at);
 
                 CREATE TABLE IF NOT EXISTS arc_state (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -95,18 +103,40 @@ class Storage:
             data = json.loads(self.config_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return AppConfig.from_dict(data)
-        except (OSError, json.JSONDecodeError, TypeError, ValueError):
-            pass
+            logger.warning("Invalid config root type in %s; using defaults.", self.config_path)
+        except json.JSONDecodeError as exc:
+            backup_path = self.config_path.with_name(f"{self.config_path.name}.corrupt.bak")
+            try:
+                shutil.copy2(self.config_path, backup_path)
+                logger.warning(
+                    "Corrupt JSON in %s (%s); backed up to %s and using defaults.",
+                    self.config_path,
+                    exc,
+                    backup_path,
+                )
+            except OSError:
+                logger.warning("Corrupt JSON in %s (%s); using defaults.", self.config_path, exc)
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("Could not read %s (%s); using defaults.", self.config_path, exc)
         return AppConfig()
 
     def save_config(self, config: AppConfig) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = self.config_path.with_suffix(".tmp")
-        tmp_path.write_text(
-            json.dumps(config.to_dict(), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        tmp_path.replace(self.config_path)
+        payload = json.dumps(config.to_dict(), ensure_ascii=False, indent=2) + "\n"
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, self.config_path)
+            os.chmod(self.config_path, 0o600)
+        except Exception:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
     # --- Quote History ---
 

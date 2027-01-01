@@ -88,14 +88,57 @@ class AppConfig:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "AppConfig":
-        valid_fields = {f.name for f in cls.__dataclass_fields__.values()}
-        filtered = {k: v for k, v in raw.items() if k in valid_fields}
-        cfg = cls(**filtered)
-        cfg.interval_minutes = max(1, min(360, int(cfg.interval_minutes)))
-        cfg.notify_timeout_ms = max(2000, min(30000, int(cfg.notify_timeout_ms)))
-        cfg.gguf_threads = max(0, min(64, int(cfg.gguf_threads)))
-        if cfg.source_mode not in {"offline", "llama_cpp", "ollama", "openai_compat"}:
-            cfg.source_mode = "offline"
-        if cfg.notify_urgency not in {"low", "normal"}:
-            cfg.notify_urgency = "normal"
-        return cfg
+        defaults = cls()
+        data = raw if isinstance(raw, dict) else {}
+
+        def _parse_int(key: str, fallback: int, low: int, high: int) -> int:
+            val = data.get(key, fallback)
+            if isinstance(val, bool):
+                return fallback
+            try:
+                return max(low, min(high, int(val)))
+            except (TypeError, ValueError):
+                return fallback
+
+        def _parse_bool(key: str, fallback: bool) -> bool:
+            val = data.get(key, fallback)
+            if isinstance(val, bool):
+                return val
+            if isinstance(val, str):
+                lowered = val.strip().lower()
+                if lowered in {"true", "1", "yes"}:
+                    return True
+                if lowered in {"false", "0", "no"}:
+                    return False
+            return fallback
+
+        def _parse_str(key: str, fallback: str) -> str:
+            val = data.get(key, fallback)
+            return val if isinstance(val, str) else fallback
+
+        source_mode = _parse_str("source_mode", defaults.source_mode)
+        if source_mode not in {"offline", "llama_cpp", "ollama", "openai_compat"}:
+            source_mode = "offline"
+
+        notify_urgency = _parse_str("notify_urgency", defaults.notify_urgency)
+        if notify_urgency not in {"low", "normal"}:
+            notify_urgency = "normal"
+
+        return cls(
+            interval_minutes=_parse_int("interval_minutes", defaults.interval_minutes, 1, 360),
+            enabled=_parse_bool("enabled", defaults.enabled),
+            source_mode=source_mode,
+            quiet_hours_enabled=_parse_bool("quiet_hours_enabled", defaults.quiet_hours_enabled),
+            quiet_start=_parse_str("quiet_start", defaults.quiet_start),
+            quiet_end=_parse_str("quiet_end", defaults.quiet_end),
+            notify_timeout_ms=_parse_int("notify_timeout_ms", defaults.notify_timeout_ms, 2000, 30000),
+            notify_urgency=notify_urgency,
+            gguf_model_path=_parse_str("gguf_model_path", defaults.gguf_model_path),
+            gguf_threads=_parse_int("gguf_threads", defaults.gguf_threads, 0, 64),
+            ollama_url=_parse_str("ollama_url", defaults.ollama_url),
+            ollama_model=_parse_str("ollama_model", defaults.ollama_model),
+            ollama_keep_alive=_parse_str("ollama_keep_alive", defaults.ollama_keep_alive),
+            api_base_url=_parse_str("api_base_url", defaults.api_base_url),
+            api_model=_parse_str("api_model", defaults.api_model),
+            api_key=_parse_str("api_key", defaults.api_key),
+        )

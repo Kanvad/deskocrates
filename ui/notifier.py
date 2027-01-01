@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import shutil
 import subprocess
 
@@ -35,7 +36,7 @@ def _send_via_python_dbus(
             dbus.UInt32(0),
             "",  # No external icon image
             title,
-            body,
+            html.escape(body, quote=False),
             dbus.Array([], signature="s"),
             dbus.Dictionary({"urgency": urgency_byte}, signature="sv"),
             dbus.Int32(timeout_ms),
