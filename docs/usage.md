@@ -2,19 +2,15 @@
 
 ## 1. Chạy ứng dụng
 
-### Từ bản đầy đủ `.tar.gz` (Khuyến nghị cho người dùng cuối)
+### Từ bản phát hành `.AppImage` (Khuyến nghị cho người dùng cuối)
 
 ```bash
-tar -xzf Deskocrates-<version>-linux-x86_64-full.tar.gz
-cd Deskocrates-<version>-linux-x86_64
-sha256sum -c SHA256SUMS.txt
+sha256sum -c Deskocrates-x86_64.AppImage.sha256
 chmod +x Deskocrates-x86_64.AppImage
 ./Deskocrates-x86_64.AppImage
 ```
 
-Thay `<version>` bằng phiên bản phát hành tương ứng (theo tên gói tải về).
-
-Tệp `deskocrates.gguf` nằm sẵn cùng thư mục nên khi bật chế độ **AI Nội bộ (GGUF)**, ứng dụng tự động nhận model và nạp kho câu dự trữ ở nền.
+Để bật chế độ **AI Nội bộ (GGUF)**, tải riêng tệp model `.gguf` và đặt cùng thư mục với `Deskocrates-x86_64.AppImage` (hoặc chọn đường dẫn trong `Cài đặt`), ứng dụng sẽ tự động nhận model và nạp kho câu dự trữ ở nền.
 
 ### Từ mã nguồn
 
@@ -49,17 +45,15 @@ Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để ch�
   - **Nạp kho câu AI ngay:** Chủ động nạp đầy cả 4 khung giờ ngay ở nền (bỏ qua ngưỡng pin).
   - **Xóa kho câu chờ:** Xóa sạch các câu chưa đọc trong bảng `quote_pool`.
 
-## 4. Đóng gói bản AppImage gọn và bản đầy đủ `.tar.gz`
+## 4. Đóng gói bản AppImage
 
 ```bash
-# Đóng gói cả bản gọn .AppImage (~50 MB) lẫn bản đầy đủ .tar.gz kèm model .gguf
-python3 packaging/appimage/build_appimage.py --bundle-tar --model-path training/deskocrates-q4_k_m.gguf
-
-# Đóng gói lại nhanh bản .tar.gz khi vừa train xong model .gguf mới (tái sử dụng AppImage cũ)
-python3 packaging/appimage/build_appimage.py --bundle-only --model-path path/to/deskocrates-v2.gguf
+python3 packaging/appimage/build_appimage.py --output dist/Deskocrates-x86_64.AppImage
 ```
 
-Để build bản tương thích đa distro (nền Ubuntu 22.04 / glibc 2.35), sử dụng container `packaging/appimage/Dockerfile.build` — container tự động đóng gói thêm `.tar.gz` nếu phát hiện `/src/training/deskocrates-q4_k_m.gguf`.
+Lệnh trên sẽ xuất ra `dist/Deskocrates-x86_64.AppImage` (~50 MB) và tệp checksum `dist/Deskocrates-x86_64.AppImage.sha256`. File model `.gguf` được phân phối tách rời để giữ AppImage gọn nhẹ và cho phép Linux `mmap()` trực tiếp trọng số model.
+
+Để build bản tương thích đa distro (nền Ubuntu 22.04 / glibc 2.35), sử dụng container `packaging/appimage/Dockerfile.build`.
 
 **Thay model tự train:** Chỉ cần thay tệp `deskocrates.gguf` nằm cạnh file `.AppImage` (hoặc chọn tệp `.gguf` mới trong `Cài đặt`). Deskocrates tự nhận dấu vân tay (`fingerprint`) của model mới và làm mới kho câu dự trữ.
 

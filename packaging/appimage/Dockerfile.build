@@ -47,4 +47,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Ensure PyQt6 is importable even if dist-packages is preferred over pip wheels.
 WORKDIR /src
 
-CMD ["bash", "-c", "set -euo pipefail; bash packaging/appimage/build_llama_bin.sh --rebuild; EXTRA_ARGS=(); if [[ -f /src/training/deskocrates-q4_k_m.gguf ]]; then EXTRA_ARGS+=(--bundle-tar --model-path /src/training/deskocrates-q4_k_m.gguf); fi; python3 packaging/appimage/build_appimage.py --output dist/Deskocrates-x86_64.AppImage \"${EXTRA_ARGS[@]}\""]
+CMD ["bash", "-c", "set -euo pipefail; bash packaging/appimage/build_llama_bin.sh --rebuild; python3 packaging/appimage/build_appimage.py --output dist/Deskocrates-x86_64.AppImage"]

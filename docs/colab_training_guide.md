@@ -33,26 +33,14 @@ Nếu muốn gọn nhẹ hơn (~1.1 GB `q4_k_m`), có thể đổi `BASE_MODEL` 
 
 ## 4. Lắp model mới vào Deskocrates (Thay nóng không cần cài thêm phần mềm)
 
-### Cách 1 — Dùng ngay với AppImage hoặc gói đầy đủ `.tar.gz`
+### Cách dùng với AppImage
 
 1. Đổi tên tệp đã tải thành `deskocrates.gguf`.
 2. Đặt tệp vào một trong hai vị trí:
-   - **Cùng thư mục** với `Deskocrates-x86_64.AppImage` (nếu dùng gói `.tar.gz`, chỉ cần ghi đè tệp `deskocrates.gguf` cũ).
+   - **Cùng thư mục** với `Deskocrates-x86_64.AppImage` (nếu đã có bản cũ, chỉ cần ghi đè tệp `deskocrates.gguf`).
    - Hoặc `~/.local/share/deskocrates/models/deskocrates.gguf`.
 3. Mở Deskocrates -> chọn nguồn **`AI Nội bộ (GGUF)`**.
    - Ứng dụng tự tính `model_fingerprint` mới, tự dọn kho câu cũ trong `quote_pool` và bắt đầu nạp câu mới ở nền.
    - Bạn có thể vào `Cài đặt -> Kho câu AI dự trữ` rồi bấm **`Nạp kho câu AI ngay`** để nạp trước cho cả 4 khung giờ.
 
-### Cách 2 — Đóng gói lại thành bản phát hành đầy đủ `.tar.gz` để chia sẻ
-
-Đặt tệp `.gguf` mới vào `training/deskocrates-q4_k_m.gguf` (hoặc truyền đường dẫn qua `--model-path`):
-
-```bash
-# Build mới hoàn toàn cả AppImage + bản đầy đủ .tar.gz
-python3 packaging/appimage/build_appimage.py --bundle-tar --model-path training/deskocrates-q4_k_m.gguf
-
-# Hoặc đóng gói lại chỉ riêng file .tar.gz nếu đã có dist/Deskocrates-x86_64.AppImage
-python3 packaging/appimage/build_appimage.py --bundle-only --model-path training/deskocrates-q4_k_m.gguf
-```
-
-Lưu ý: Không nén tệp `.gguf` vào bên trong SquashFS của `.AppImage`. Việc để `deskocrates.gguf` nằm rời cạnh `.AppImage` trong gói `.tar.gz` giúp Linux `mmap()` trực tiếp vào RAM nhanh hơn, không tốn RAM giải nén FUSE và giúp người dùng dễ dàng thay model tự train.
+Lưu ý: Không nén tệp `.gguf` vào bên trong SquashFS của `.AppImage`. Việc để `deskocrates.gguf` nằm rời giúp Linux `mmap()` trực tiếp vào RAM nhanh hơn, không tốn RAM giải nén FUSE và giúp bạn tự cập nhật/upload model độc lập với bản build AppImage.

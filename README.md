@@ -24,27 +24,25 @@
 ## Yêu cầu hệ thống
 
 - Linux desktop x86_64 có D-Bus Notifications (đã thử nghiệm trên KDE Plasma / Wayland)
-- **Bản phát hành (`.tar.gz` / `.AppImage`):** Không cần cài thêm Python hay `PyQt6`.
+- **Bản phát hành (`.AppImage`):** Không cần cài thêm Python hay `PyQt6`.
 - **Chạy từ mã nguồn:** Python 3.10+, `PyQt6>=6.4` và tùy chọn `dbus-python>=1.3` (hoặc `notify-send`).
 
 ## Bắt đầu nhanh
 
 ### Dùng bản phát hành (Khuyến nghị)
 
-Tải gói phát hành từ trang [GitHub Releases](https://github.com/Kanvad/deskocrates/releases):
+Tải tệp phát hành từ trang [GitHub Releases](https://github.com/Kanvad/deskocrates/releases):
 
-- **Bản đầy đủ (`Deskocrates-<version>-linux-x86_64-full.tar.gz`):** Gồm `Deskocrates-x86_64.AppImage`, model `deskocrates.gguf` (đặt rời để OS `mmap` trực tiếp), `README.txt` và `SHA256SUMS.txt`.
-- **Bản gọn (`Deskocrates-x86_64.AppImage`):** Chỉ ~50 MB, dùng ngay chế độ `Offline Mạch` hoặc tự đặt thêm tệp `.gguf` của bạn.
+- **Ứng dụng (`Deskocrates-x86_64.AppImage` + `.sha256`):** Chỉ ~50 MB, dùng ngay chế độ `Offline Mạch`.
+- **Model AI (`deskocrates.gguf`, tải riêng):** Đặt cùng thư mục với `Deskocrates-x86_64.AppImage` (hoặc trong `~/.local/share/deskocrates/models/`) để dùng chế độ `AI Nội bộ (GGUF)`.
 
 ```bash
-tar -xzf Deskocrates-<version>-linux-x86_64-full.tar.gz
-cd Deskocrates-<version>-linux-x86_64
-sha256sum -c SHA256SUMS.txt
+sha256sum -c Deskocrates-x86_64.AppImage.sha256
 chmod +x Deskocrates-x86_64.AppImage
 ./Deskocrates-x86_64.AppImage
 ```
 
-> **Quan trọng — Xác minh checksum trước khi chạy:** Luôn chạy `sha256sum -c SHA256SUMS.txt` và đảm bảo mọi tệp (`.AppImage` và `.gguf`) đều báo `OK` trước khi cấp quyền thực thi (`chmod +x`). Nếu thấy báo lỗi hoặc `FAILED`, hãy tải lại gói phát hành để tránh tệp hỏng hoặc bị thay đổi ngoài ý muốn.
+> **Quan trọng — Xác minh checksum trước khi chạy:** Luôn chạy `sha256sum -c Deskocrates-x86_64.AppImage.sha256` và đảm bảo báo `OK` trước khi cấp quyền thực thi (`chmod +x`). Nếu thấy báo lỗi hoặc `FAILED`, hãy tải lại tệp phát hành để tránh tệp hỏng hoặc bị thay đổi ngoài ý muốn.
 
 ### Chạy từ mã nguồn
 
@@ -66,7 +64,7 @@ python3 -m unittest discover -s tests -v
 ruff check .
 ```
 
-Nếu cần tự build lại bản `.AppImage`, đóng gói `.tar.gz` kèm model mới, hoặc fine-tune giọng điệu riêng, xem chi tiết trong [docs/usage.md](docs/usage.md) và [docs/colab_training_guide.md](docs/colab_training_guide.md).
+Nếu cần tự build lại bản `.AppImage` hoặc fine-tune giọng điệu riêng, xem chi tiết trong [docs/usage.md](docs/usage.md) và [docs/colab_training_guide.md](docs/colab_training_guide.md).
 
 ## Cấu trúc dự án
 
@@ -77,7 +75,7 @@ deskocrates/
 ├── core/           # Bộ máy mạch offline, Rolling Pool, kiểm tra nguồn điện, QualityGate & llama.cpp
 ├── data/           # 100 mạch triết lý tiếng Việt offline cân bằng 4 khung giờ (400 câu)
 ├── ui/             # Hệ thống theme palette-aware, cửa sổ PyQt6, widgets, Cài đặt 2 tab, System Tray & D-Bus
-├── packaging/      # Bộ đóng gói AppImage độc lập và bản phát hành đầy đủ .tar.gz
+├── packaging/      # Bộ đóng gói AppImage độc lập
 ├── training/       # Bộ Style Retraining Kit (chuẩn hóa, kiểm định dữ liệu & Colab Notebook)
 ├── docs/           # Tài liệu kiến trúc, hướng dẫn sử dụng, đóng gói, fine-tune & hình minh họa
 └── tests/          # Unit test
