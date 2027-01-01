@@ -1,0 +1,344 @@
+"""Embedded llama.cpp GGUF provider with zero background daemon and tmpfs prompt caching."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+from core.models import ContextSnapshot, QuoteResult
+from core.providers.base import (
+    ProviderError,
+    QuoteProvider,
+    build_compact_merged_prompt,
+)
+
+
+APP_ROOT = Path(__file__).resolve().parent.parent.parent
+MIN_TMPFS_FREE_BYTES = 96 * 1024 * 1024  # 96 MiB safety margin before writing KV cache
+
+
+def detect_physical_cpu_cores() -> tuple[int, int]:
+    """Return (physical_cores, logical_threads) tuned for CPU inference."""
+    logical = max(1, os.cpu_count() or 2)
+    core_pairs: set[tuple[str, str]] = set()
+    phys_id = "0"
+    try:
+        for raw_line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            if ":" not in raw_line:
+                continue
+            key, val = (part.strip() for part in raw_line.split(":", 1))
+            if key == "physical id":
+                phys_id = val
+            elif key == "core id":
+                core_pairs.add((phys_id, val))
+    except OSError:
+        pass
+
+    physical = len(core_pairs) if core_pairs else max(1, logical // 2)
+    physical = max(1, min(physical, logical))
+    return physical, logical
+
+
+def resolve_llama_binary(explicit_path: str | Path | None = None) -> Path | None:
+    """Locate bundled bin/llama-completion (inside repo or AppImage) or system fallback."""
+    candidates: list[Path] = []
+
+    if explicit_path:
+        candidates.append(Path(explicit_path).expanduser())
+
+    env_bin = os.environ.get("DESKOCRATES_LLAMA_BIN", "").strip()
+    if env_bin:
+        candidates.append(Path(env_bin).expanduser())
+
+    appdir = os.environ.get("APPDIR", "").strip()
+    if appdir:
+        appdir_path = Path(appdir)
+        candidates.extend(
+            [
+                appdir_path / "usr" / "bin" / "llama-completion",
+                appdir_path / "usr" / "share" / "deskocrates" / "bin" / "llama-completion",
+                appdir_path / "bin" / "llama-completion",
+            ]
+        )
+
+    candidates.extend(
+        [
+            APP_ROOT / "bin" / "llama-completion",
+            APP_ROOT / "bin" / "llama-cli",
+        ]
+    )
+
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate.resolve()
+
+    for sys_name in ("llama-completion", "llama-cli"):
+        found = shutil.which(sys_name)
+        if found:
+            return Path(found).resolve()
+
+    return None
+
+
+def _iter_gguf_in_dir(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    preferred_names = (
+        "deskocrates.gguf",
+        "deskocrates-q4_k_m.gguf",
+        "deskocrates-q4_0.gguf",
+    )
+    results: list[Path] = []
+    seen: set[Path] = set()
+    for name in preferred_names:
+        p = directory / name
+        if p.is_file():
+            resolved = p.resolve()
+            results.append(resolved)
+            seen.add(resolved)
+    for p in sorted(directory.glob("*.gguf")):
+        if p.is_file():
+            resolved = p.resolve()
+            if resolved not in seen:
+                results.append(resolved)
+                seen.add(resolved)
+    return results
+
+
+def resolve_gguf_model_path(configured_path: str = "") -> Path | None:
+    """Locate an external uncompressed .gguf file for direct OS mmap loading."""
+    raw = configured_path.strip()
+    if raw:
+        expanded = Path(raw).expanduser()
+        if expanded.is_file():
+            return expanded.resolve()
+        # Relative path support relative to AppImage directory or OWD
+        for base_env in ("APPIMAGE", "OWD"):
+            env_val = os.environ.get(base_env, "").strip()
+            if not env_val:
+                continue
+            base_dir = Path(env_val).parent if base_env == "APPIMAGE" else Path(env_val)
+            rel = (base_dir / expanded).expanduser()
+            if rel.is_file():
+                return rel.resolve()
+        rel_repo = (APP_ROOT / expanded).expanduser()
+        if rel_repo.is_file():
+            return rel_repo.resolve()
+        return None
+
+    env_model = os.environ.get("DESKOCRATES_MODEL_PATH", "").strip()
+    if env_model:
+        env_path = Path(env_model).expanduser()
+        if env_path.is_file():
+            return env_path.resolve()
+
+    search_dirs: list[Path] = []
+
+    appimage_file = os.environ.get("APPIMAGE", "").strip()
+    if appimage_file:
+        appimage_dir = Path(appimage_file).resolve().parent
+        search_dirs.extend([appimage_dir, appimage_dir / "models"])
+
+    owd = os.environ.get("OWD", "").strip()
+    if owd:
+        owd_path = Path(owd)
+        search_dirs.extend([owd_path, owd_path / "models"])
+
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    search_dirs.append(xdg_data / "deskocrates" / "models")
+
+    search_dirs.extend(
+        [
+            APP_ROOT / "models",
+            APP_ROOT / "training",
+            APP_ROOT,
+        ]
+    )
+
+    for directory in search_dirs:
+        matches = _iter_gguf_in_dir(directory)
+        if matches:
+            return matches[0]
+
+    return None
+
+
+def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
+    """Return a fast tmpfs path in XDG_RUNTIME_DIR if sufficient RAM tmpfs is free."""
+    runtime_root = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    cache_dir = Path(runtime_root) / "deskocrates" if runtime_root else Path("/dev/shm/deskocrates")
+    probe_dir = cache_dir if cache_dir.exists() else cache_dir.parent
+    if not probe_dir.exists():
+        return None
+
+    try:
+        usage = shutil.disk_usage(probe_dir)
+        if usage.free < MIN_TMPFS_FREE_BYTES:
+            return None
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+
+    stat = model_path.stat()
+    fingerprint = f"{model_path}:{stat.st_size}:{int(stat.st_mtime)}:{ctx_size}"
+    digest = hashlib.sha1(fingerprint.encode("utf-8")).hexdigest()[:12]
+    return cache_dir / f"kv-{digest}.cache"
+
+
+class LlamaCppProvider(QuoteProvider):
+    """Runs bundled llama-completion directly on a .gguf model and frees 100% RAM on exit."""
+
+    name = "llama_cpp"
+
+    def __init__(
+        self,
+        model_path: str = "",
+        binary_path: str | Path | None = None,
+        threads: int = 0,
+        ctx_size: int = 256,
+        n_predict: int = 60,
+        timeout_seconds: float = 75.0,
+        use_prompt_cache: bool = True,
+    ) -> None:
+        self.configured_model_path = model_path.strip()
+        self.configured_binary_path = binary_path
+        self.configured_threads = max(0, int(threads))
+        self.ctx_size = max(128, int(ctx_size))
+        self.n_predict = max(24, int(n_predict))
+        self.timeout_seconds = timeout_seconds
+        self.use_prompt_cache = use_prompt_cache
+
+    def resolve_threads(self) -> tuple[int, int]:
+        _, logical = detect_physical_cpu_cores()
+        if self.configured_threads > 0:
+            return self.configured_threads, self.configured_threads
+        # On dual-core SMT mobile CPUs (e.g. i5-7200U 2C/4T), using all logical
+        # threads maximizes memory-bandwidth utilization for Q4_K_M matvec.
+        optimal = min(logical, 8)
+        return optimal, optimal
+
+    def build_command(
+        self,
+        binary: Path,
+        model: Path,
+        prompt: str,
+        cache_path: Path | None = None,
+    ) -> list[str]:
+        gen_threads, batch_threads = self.resolve_threads()
+        cmd = [
+            str(binary),
+            "-m",
+            str(model),
+            "-cnv",
+            "--single-turn",
+            "--no-display-prompt",
+            "--simple-io",
+            "--no-warmup",
+            "-c",
+            str(self.ctx_size),
+            "-b",
+            "128",
+            "-ub",
+            "128",
+            "-n",
+            str(self.n_predict),
+            "-t",
+            str(gen_threads),
+            "-tb",
+            str(batch_threads),
+            "--temp",
+            "0.85",
+            "--top-p",
+            "0.9",
+            "--repeat-penalty",
+            "1.15",
+        ]
+        if cache_path is not None:
+            cmd.extend(["--prompt-cache", str(cache_path)])
+        cmd.extend(["-p", prompt])
+        return cmd
+
+    def _run_once(
+        self,
+        binary: Path,
+        model: Path,
+        prompt: str,
+        cache_path: Path | None,
+    ) -> subprocess.CompletedProcess[str]:
+        cmd = self.build_command(binary=binary, model=model, prompt=prompt, cache_path=cache_path)
+        env = os.environ.copy()
+        # Ensure bundled shared libs (if any) are found when running inside AppImage
+        bin_dir = str(binary.parent)
+        existing_ld = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{bin_dir}:{existing_ld}" if existing_ld else bin_dir
+
+        return subprocess.run(
+            cmd,
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=self.timeout_seconds,
+            env=env,
+        )
+
+    @staticmethod
+    def _extract_output_text(stdout: str) -> str:
+        cleaned = stdout.replace("[end of text]", "")
+        lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+        filtered = [line for line in lines if line not in {">", "EOF by user"}]
+        return filtered[0].strip() if filtered else ""
+
+    def generate(
+        self,
+        context: ContextSnapshot,
+        retry_hint: str | None = None,
+    ) -> QuoteResult:
+        binary = resolve_llama_binary(self.configured_binary_path)
+        if binary is None:
+            raise ProviderError("llama_binary_missing: không tìm thấy bin/llama-completion")
+
+        model = resolve_gguf_model_path(self.configured_model_path)
+        if model is None:
+            raise ProviderError("gguf_model_missing: không tìm thấy tệp model .gguf")
+
+        prompt = build_compact_merged_prompt(context, retry_hint=retry_hint, max_recent=1)
+        cache_path = (
+            resolve_prompt_cache_path(model, self.ctx_size) if self.use_prompt_cache else None
+        )
+
+        try:
+            proc = self._run_once(binary=binary, model=model, prompt=prompt, cache_path=cache_path)
+            if proc.returncode != 0 and cache_path is not None and cache_path.exists():
+                # Recover cleanly if a cached KV session became incompatible or corrupted
+                try:
+                    cache_path.unlink()
+                except OSError:
+                    pass
+                proc = self._run_once(binary=binary, model=model, prompt=prompt, cache_path=None)
+        except subprocess.TimeoutExpired as exc:
+            raise ProviderError(f"llama_timeout: quá {int(self.timeout_seconds)}s") from exc
+        except OSError as exc:
+            raise ProviderError(f"llama_exec_error: {exc}") from exc
+
+        if proc.returncode != 0:
+            err_tail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+            err_line = err_tail.splitlines()[-1][:140] if err_tail else f"exit {proc.returncode}"
+            raise ProviderError(f"llama_failed: {err_line}")
+
+        content = self._extract_output_text(proc.stdout)
+        if not content:
+            raise ProviderError("llama_empty_response")
+
+        return QuoteResult(
+            text=content,
+            time_slot=context.time_slot,
+            notification_title=context.voice.notification_title,
+            source=f"llama_cpp:{model.name}",
+            created_at=context.timestamp.isoformat(timespec="seconds"),
+            arc_title=f"AI nội bộ ({context.voice.label})",
+        )

@@ -9,20 +9,30 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
+    QLabel,
     QLineEdit,
+    QPushButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from core.models import AppConfig
+from core.providers.llama_cpp import (
+    detect_physical_cpu_cores,
+    resolve_gguf_model_path,
+    resolve_llama_binary,
+)
 from ui.autostart import is_autostart_enabled, set_autostart_enabled
 
 
 SOURCE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("offline", "Offline Mạch (mặc định, 0ms)"),
+    ("llama_cpp", "AI Nội bộ GGUF (nhúng sẵn, không cần Ollama)"),
     ("ollama", "Ollama Local (Hybrid, tự xả RAM)"),
     ("openai_compat", "API chuẩn OpenAI (Hybrid)"),
 )
@@ -105,6 +115,30 @@ class SettingsDialog(QDialog):
         self.source_combo.currentIndexChanged.connect(self._update_field_states)
         source_form.addRow("Chế độ nguồn:", self.source_combo)
 
+        gguf_row_widget = QWidget(self)
+        gguf_row = QHBoxLayout(gguf_row_widget)
+        gguf_row.setContentsMargins(0, 0, 0, 0)
+        gguf_row.setSpacing(6)
+        self.gguf_path_edit = QLineEdit(self._config.gguf_model_path)
+        self.gguf_path_edit.setPlaceholderText("Để trống để tự tìm cạnh AppImage hoặc ~/.local/share/deskocrates/models")
+        self.gguf_path_edit.textChanged.connect(self._refresh_gguf_status)
+        self.gguf_browse_btn = QPushButton("Chọn...")
+        self.gguf_browse_btn.clicked.connect(self._browse_gguf_file)
+        gguf_row.addWidget(self.gguf_path_edit, 1)
+        gguf_row.addWidget(self.gguf_browse_btn)
+        source_form.addRow("Tệp model GGUF:", gguf_row_widget)
+
+        phys_cores, logical_cores = detect_physical_cpu_cores()
+        self.gguf_threads_spin = QSpinBox()
+        self.gguf_threads_spin.setRange(0, 64)
+        self.gguf_threads_spin.setSpecialValueText(f"Tự động ({phys_cores} nhân vật lý / {logical_cores} luồng)")
+        self.gguf_threads_spin.setValue(self._config.gguf_threads)
+        source_form.addRow("Số luồng CPU GGUF:", self.gguf_threads_spin)
+
+        self.gguf_status_label = QLabel("")
+        self.gguf_status_label.setWordWrap(True)
+        source_form.addRow("Trạng thái GGUF:", self.gguf_status_label)
+
         self.ollama_url_edit = QLineEdit(self._config.ollama_url)
         source_form.addRow("Ollama URL:", self.ollama_url_edit)
 
@@ -139,16 +173,43 @@ class SettingsDialog(QDialog):
 
         self._update_field_states()
 
+    def _browse_gguf_file(self) -> None:
+        start_dir = str(Path.home())
+        current = resolve_gguf_model_path(self.gguf_path_edit.text().strip())
+        if current is not None:
+            start_dir = str(current.parent)
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Chọn tệp model GGUF",
+            start_dir,
+            "GGUF Models (*.gguf);;Tất cả tệp (*)",
+        )
+        if selected:
+            self.gguf_path_edit.setText(selected)
+
+    def _refresh_gguf_status(self) -> None:
+        binary = resolve_llama_binary()
+        model = resolve_gguf_model_path(self.gguf_path_edit.text().strip())
+        bin_txt = f"Engine: {binary.name}" if binary else "Engine: chưa có bin/llama-completion"
+        mod_txt = f"Model: {model.name}" if model else "Model: chưa tìm thấy tệp .gguf"
+        self.gguf_status_label.setText(f"{bin_txt} | {mod_txt}")
+
     def _update_field_states(self) -> None:
         mode = self.source_combo.currentData()
+        gguf_on = mode == "llama_cpp"
         ollama_on = mode == "ollama"
         api_on = mode == "openai_compat"
+        self.gguf_path_edit.setEnabled(gguf_on)
+        self.gguf_browse_btn.setEnabled(gguf_on)
+        self.gguf_threads_spin.setEnabled(gguf_on)
+        self.gguf_status_label.setEnabled(gguf_on)
         self.ollama_url_edit.setEnabled(ollama_on)
         self.ollama_model_edit.setEnabled(ollama_on)
         self.ollama_keep_alive_edit.setEnabled(ollama_on)
         self.api_url_edit.setEnabled(api_on)
         self.api_model_edit.setEnabled(api_on)
         self.api_key_edit.setEnabled(api_on)
+        self._refresh_gguf_status()
 
     def _on_accept(self) -> None:
         self._config.interval_minutes = int(self.interval_spin.value())
@@ -158,6 +219,9 @@ class SettingsDialog(QDialog):
         self._config.quiet_start = self.quiet_start_edit.text().strip() or "23:00"
         self._config.quiet_end = self.quiet_end_edit.text().strip() or "07:00"
         self._config.source_mode = str(self.source_combo.currentData() or "offline")
+        self._config.gguf_model_path = self.gguf_path_edit.text().strip()
+        self.gguf_threads_val = int(self.gguf_threads_spin.value())
+        self._config.gguf_threads = self.gguf_threads_val
         self._config.ollama_url = self.ollama_url_edit.text().strip() or "http://127.0.0.1:11434"
         self._config.ollama_model = self.ollama_model_edit.text().strip() or "deskocrates"
         self._config.ollama_keep_alive = self.ollama_keep_alive_edit.text().strip() or "10s"

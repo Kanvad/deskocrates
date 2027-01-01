@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from core.models import AppConfig
 from core.providers.base import QuoteProvider
+from core.providers.llama_cpp import LlamaCppProvider
 from core.providers.ollama import OllamaProvider
 from core.providers.openai_compat import OpenAICompatibleProvider
 
 
 def create_ai_provider(config: AppConfig) -> QuoteProvider | None:
+    if config.source_mode == "llama_cpp":
+        return LlamaCppProvider(
+            model_path=config.gguf_model_path,
+            threads=config.gguf_threads,
+        )
     if config.source_mode == "ollama":
         return OllamaProvider(
             base_url=config.ollama_url,

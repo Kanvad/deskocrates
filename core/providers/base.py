@@ -18,6 +18,12 @@ SYSTEM_PROMPT = (
     "một dòng suy nghĩ."
 )
 
+COMPACT_SYSTEM_PROMPT = (
+    "Viết đúng 1 hoặc 2 câu triết lý đời thường bằng tiếng Việt (12 đến 40 từ), "
+    "hài hước tỉnh bơ theo khung giờ. Không tiêu đề, không giải thích, không ngoặc kép, "
+    "không emoji, không đạo lý sáo rỗng."
+)
+
 
 def build_user_prompt(context: ContextSnapshot, retry_hint: str | None = None) -> str:
     """Build a compact structured prompt carrying time-of-day voice and recent thread."""
@@ -37,6 +43,36 @@ def build_user_prompt(context: ContextSnapshot, retry_hint: str | None = None) -
 
     if retry_hint:
         lines.append(f"Lưu ý sửa lỗi lần trước: {retry_hint}.")
+    return "\n".join(lines)
+
+
+def build_compact_merged_prompt(
+    context: ContextSnapshot,
+    retry_hint: str | None = None,
+    max_recent: int = 1,
+) -> str:
+    """Build a prefix-cache-friendly single-turn prompt for embedded CPU inference.
+
+    Static instructions and time-slot voice come first so llama.cpp's --prompt-cache
+    can reuse ~80% of KV cache tokens across consecutive runs in the same time slot,
+    while keeping total prompt length ~50% shorter than the full chat prompt.
+    """
+    lines = [
+        COMPACT_SYSTEM_PROMPT,
+        f"Khung giờ: {context.voice.label} ({context.time_slot}).",
+        f"Giọng điệu: {context.voice.style_instructions}",
+        f"Ngày: {context.day_of_week_vi}.",
+    ]
+    recent = [q.strip() for q in context.recent_quotes[: max(0, max_recent)] if q.strip()]
+    if recent:
+        for item in reversed(recent):
+            lines.append(f"Câu trước: {item}")
+        lines.append("Viết câu tiếp theo nối ý tự nhiên, không lặp từ ngữ cũ.")
+    else:
+        lines.append("Mở một suy nghĩ mới đúng giọng khung giờ này.")
+
+    if retry_hint:
+        lines.append(f"Lưu ý: {retry_hint}.")
     return "\n".join(lines)
 
 

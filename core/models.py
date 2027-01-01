@@ -68,12 +68,14 @@ class QuoteResult:
 class AppConfig:
     interval_minutes: int = 30
     enabled: bool = True
-    source_mode: str = "offline"  # "offline" | "ollama" | "openai_compat"
+    source_mode: str = "offline"  # "offline" | "llama_cpp" | "ollama" | "openai_compat"
     quiet_hours_enabled: bool = False
     quiet_start: str = "23:00"
     quiet_end: str = "07:00"
     notify_timeout_ms: int = 9000
     notify_urgency: str = "normal"  # "low" | "normal"
+    gguf_model_path: str = ""
+    gguf_threads: int = 0
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "deskocrates"
     ollama_keep_alive: str = "10s"
@@ -91,7 +93,8 @@ class AppConfig:
         cfg = cls(**filtered)
         cfg.interval_minutes = max(1, min(360, int(cfg.interval_minutes)))
         cfg.notify_timeout_ms = max(2000, min(30000, int(cfg.notify_timeout_ms)))
-        if cfg.source_mode not in {"offline", "ollama", "openai_compat"}:
+        cfg.gguf_threads = max(0, min(64, int(cfg.gguf_threads)))
+        if cfg.source_mode not in {"offline", "llama_cpp", "ollama", "openai_compat"}:
             cfg.source_mode = "offline"
         if cfg.notify_urgency not in {"low", "normal"}:
             cfg.notify_urgency = "normal"
