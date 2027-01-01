@@ -151,7 +151,18 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(9)
 
-        # --- Header (single compact row) ---
+        self._build_header(layout)
+        layout.addWidget(self._make_divider())
+        self._build_quote_card(layout)
+        self._build_countdown(layout)
+        self._build_trigger_button(layout)
+        self._build_controls(layout)
+        layout.addWidget(self._make_divider())
+        self._build_history_header(layout)
+        self._build_history_list(layout)
+        self._build_footer(layout)
+
+    def _build_header(self, layout: QVBoxLayout) -> None:
         top_row = QHBoxLayout()
         top_row.setSpacing(10)
 
@@ -172,9 +183,7 @@ class MainWindow(QMainWindow):
         top_row.addWidget(self.settings_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(top_row)
 
-        layout.addWidget(self._make_divider())
-
-        # --- Hero Quote Card ---
+    def _build_quote_card(self, layout: QVBoxLayout) -> None:
         self.quote_card = HeroQuoteCard()
         card_layout = QVBoxLayout(self.quote_card)
         card_layout.setContentsMargins(20, 14, 14, 12)
@@ -212,7 +221,7 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.quote_card)
 
-        # --- Countdown Progress Bar + Clock + Pause ---
+    def _build_countdown(self, layout: QVBoxLayout) -> None:
         timer_row = QHBoxLayout()
         timer_row.setSpacing(10)
 
@@ -240,7 +249,7 @@ class MainWindow(QMainWindow):
 
         layout.addLayout(timer_row)
 
-        # --- Primary CTA ---
+    def _build_trigger_button(self, layout: QVBoxLayout) -> None:
         self.trigger_btn = QPushButton("Bắn một câu ngay  (Space)")
         self.trigger_btn.setObjectName("PrimaryCTA")
         self.trigger_btn.setMinimumHeight(40)
@@ -248,7 +257,7 @@ class MainWindow(QMainWindow):
         self.trigger_btn.clicked.connect(lambda: self.trigger_quote(manual=True))
         layout.addWidget(self.trigger_btn)
 
-        # --- Compact Segmented Interval + Source Row ---
+    def _build_controls(self, layout: QVBoxLayout) -> None:
         control_row = QHBoxLayout()
         control_row.setSpacing(8)
 
@@ -299,9 +308,8 @@ class MainWindow(QMainWindow):
         control_row.addWidget(self.source_combo)
 
         layout.addLayout(control_row)
-        layout.addWidget(self._make_divider())
 
-        # --- History Header + Search + Filters ---
+    def _build_history_header(self, layout: QVBoxLayout) -> None:
         hist_header = QHBoxLayout()
         hist_header.setSpacing(6)
 
@@ -344,7 +352,7 @@ class MainWindow(QMainWindow):
         hist_header.addWidget(self.filter_fav_btn)
         layout.addLayout(hist_header)
 
-        # --- History List / Empty State ---
+    def _build_history_list(self, layout: QVBoxLayout) -> None:
         self.history_stack = QStackedWidget()
 
         self.history_list = QListWidget()
@@ -363,7 +371,7 @@ class MainWindow(QMainWindow):
         self.history_stack.addWidget(self.empty_state)
         layout.addWidget(self.history_stack, 1)
 
-        # --- Footer Status ---
+    def _build_footer(self, layout: QVBoxLayout) -> None:
         footer_row = QHBoxLayout()
         footer_row.setSpacing(6)
         self.footer_dot = QLabel()
