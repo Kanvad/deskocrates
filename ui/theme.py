@@ -11,6 +11,7 @@ from PyQt6.QtGui import (
     QFont,
     QFontDatabase,
     QIcon,
+    QImage,
     QPainter,
     QPainterPath,
     QPalette,
@@ -315,23 +316,26 @@ def render_icon(name: str, color: QColor, size: int = 16) -> QIcon:
 def build_app_icon(active: bool = True, busy: bool = False) -> QIcon:
     """Paint a crisp Deskocrates 'D' badge supporting active, paused, and refilling states."""
     icon = QIcon()
-    for size in (32, 64, 128):
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.GlobalColor.transparent)
+    bg_color = QColor("#2d5a7b") if active else QColor("#666b70")
 
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    for size in (32, 64, 128, 256):
+        img = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
 
         scale = size / 64.0
+        painter = QPainter(img)
+        # Keep the outer badge silhouette strictly 0/255 alpha (no fractional edge pixels)
+        # to avoid bright corner halos when Wayland/Plasma mixes un-premultiplied window icons.
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         painter.scale(scale, scale)
-
-        bg_color = QColor("#2d5a7b") if active else QColor("#666b70")
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(bg_color)
         painter.drawRoundedRect(QRectF(4, 4, 56, 56), 13, 13)
 
-        # Glyph 'D'
+        # Now draw crisp anti-aliased glyph & badges strictly inside the opaque silhouette
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+
         fg = QColor(255, 255, 255, 255 if active else 185)
         painter.setPen(fg)
         font = resolve_quote_font(34.0)
@@ -341,7 +345,6 @@ def build_app_icon(active: bool = True, busy: bool = False) -> QIcon:
         painter.drawText(QRectF(0, -1, 64, 64), Qt.AlignmentFlag.AlignCenter, "D")
 
         if not active:
-            # Subtle diagonal pause slash
             slash_pen = QPen(QColor("#2b2e33"), 6.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             painter.setPen(slash_pen)
             painter.drawLine(QPointF(16, 48), QPointF(48, 16))
@@ -349,13 +352,13 @@ def build_app_icon(active: bool = True, busy: bool = False) -> QIcon:
             painter.setPen(slash_fg)
             painter.drawLine(QPointF(16, 48), QPointF(48, 16))
         elif busy:
-            # Small amber refill indicator dot in bottom-right corner
+            # Draw refill indicator dot strictly inside the opaque badge (no outer fringe)
             painter.setPen(QPen(QColor("#1e2329"), 2.0))
             painter.setBrush(QColor("#E0B35A"))
-            painter.drawEllipse(QPointF(50, 50), 8.5, 8.5)
+            painter.drawEllipse(QPointF(48, 48), 7.5, 7.5)
 
         painter.end()
-        icon.addPixmap(pixmap)
+        icon.addPixmap(QPixmap.fromImage(img))
     return icon
 
 
