@@ -215,9 +215,8 @@ class LlamaCppProvider(QuoteProvider):
         _, logical = detect_physical_cpu_cores()
         if self.configured_threads > 0:
             return self.configured_threads, self.configured_threads
-        # On dual-core SMT mobile CPUs (e.g. i5-7200U 2C/4T), using all logical
-        # threads maximizes memory-bandwidth utilization for Q4_K_M matvec.
-        optimal = min(logical, 8)
+        # Leave one logical thread free so the UI and OS stay responsive.
+        optimal = max(1, min(logical - 1, 8))
         return optimal, optimal
 
     def build_command(
