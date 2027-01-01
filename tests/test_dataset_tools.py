@@ -102,6 +102,63 @@ class TestDatasetTools(unittest.TestCase):
         self.assertEqual(report.rejected_duplicate, 1)
         self.assertEqual(report.rejected_quality, 1)
 
+    def test_validator_rejects_stale_prompts_and_fixed_times(self) -> None:
+        sample = [
+            {
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {
+                        "role": "user",
+                        "content": "Khung giờ: Buổi sáng (morning).\nNgày: Thứ Tư. Thời lượng ngồi máy: 90 phút.",
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Mở nhiều thẻ trình duyệt đầu ngày là cách ta tự tạo cảm giác rất bận rộn.",
+                    },
+                ],
+                "meta": {"time_slot": "morning", "turn_kind": "opening"},
+            },
+            {
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "Khung giờ: Đêm khuya (late_night)."},
+                    {
+                        "role": "assistant",
+                        "content": "Tắt màn hình sớm là lời hứa đẹp nhất trước khi ta bấm xem thêm một tập nữa.",
+                    },
+                ],
+                "meta": {"time_slot": "late_night", "turn_kind": "opening"},
+            },
+            {
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "Khung giờ: Buổi sáng (morning)."},
+                    {
+                        "role": "assistant",
+                        "content": "Đúng chín giờ sáng thứ Hai nào ta cũng vạch kế hoạch rực rỡ rồi để đó ngắm.",
+                    },
+                ],
+                "meta": {"time_slot": "morning", "turn_kind": "opening"},
+            },
+            {
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "Khung giờ: Buổi tối (evening)."},
+                    {
+                        "role": "assistant",
+                        "content": "Tối nay tự hứa ngủ sớm. Mười phút sau vẫn mở thêm hai bài đọc dở.",
+                    },
+                ],
+                "meta": {"time_slot": "evening", "turn_kind": "opening"},
+            },
+        ]
+        report = validate_records(sample)
+        self.assertEqual(report.valid_rows, 1)
+        self.assertEqual(report.rejected_stale_prompt, 2)
+        self.assertEqual(report.rejected_fixed_time, 1)
+        self.assertEqual(report.sentence_counts.get(2), 1)
+        self.assertEqual(report.short_quote_count, 1)
+
     def test_colab_notebook_is_valid_json(self) -> None:
         nb_path = Path(__file__).resolve().parent.parent / "training" / "finetune_colab.ipynb"
         nb = json.loads(nb_path.read_text(encoding="utf-8"))

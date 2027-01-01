@@ -90,6 +90,112 @@ _VALID_ENDINGS = (".", "!", "?", "…")
 
 _WORD_RE = re.compile(r"[^\W\d_]+|\d+", flags=re.UNICODE)
 
+# Fixed weekday & clock-time detectors (for Rolling Pool and stateless dataset hygiene)
+_WEEKDAY_RE = re.compile(
+    r"\b(?:chủ\s+nhật|thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7]))\b",
+    flags=re.IGNORECASE,
+)
+_WEEKDAY_CAP_RE = re.compile(r"\bThứ\s+(?:Hai|Ba|Tư|Năm|Sáu|Bảy)\b")
+_WEEKDAY_BEFORE_RE = re.compile(
+    r"\b(?:sáng|trưa|chiều|tối|đêm|khuya|ngày|mỗi|hôm|vào|từ|qua|sang)\s+$",
+    flags=re.IGNORECASE,
+)
+_WEEKDAY_AFTER_RE = re.compile(
+    r"^\s+(?:tuần|này|trước|sau|hàng|nào)\b",
+    flags=re.IGNORECASE,
+)
+_ORDINAL_BEFORE_RE = re.compile(
+    r"\b(?:trang|câu|lần|bước|phần|tầng|ô|dòng|chiếc|ly|tách|thư|tờ|bài|mục|hạng|số|tập|chương|người|kẻ|điều|việc|cái)\s+$",
+    flags=re.IGNORECASE,
+)
+_ORDINAL_AFTER_RE = re.compile(r"^\s+(?:mươi|trăm|nghìn|triệu|tỷ|lăm)\b", flags=re.IGNORECASE)
+
+_CLOCK_NUM_RE = re.compile(
+    r"\b(?:[01]?\d|2[0-3])\s*(?:h\d{0,2}|:\d{2})\b",
+    flags=re.IGNORECASE,
+)
+_CLOCK_SPOKEN_RE = re.compile(
+    r"\b(?:không|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mười\s+một|mười\s+hai|\d{1,2})\s+giờ"
+    r"(?:\s+(?:sáng|trưa|chiều|tối|đêm|khuya|rưỡi|kém|đúng|hai\s+mươi|ba\s+mươi|bốn\s+mươi|năm\s+mươi|mười\s+lăm|mười|năm))?\b",
+    flags=re.IGNORECASE,
+)
+_CLOCK_SUFFIX_RE = re.compile(
+    r"\bgiờ\s+(?:sáng|trưa|chiều|tối|đêm|khuya|rưỡi|kém|đúng|hai\s+mươi|ba\s+mươi|bốn\s+mươi|năm\s+mươi|mười\s+lăm|mười|năm)\b",
+    flags=re.IGNORECASE,
+)
+_DURATION_BEFORE_RE = re.compile(
+    r"\b(?:trong|suốt|hơn|mất|tốn|thêm|vỏn\s+vẹn|cách|cả|kéo\s+dài|được|ngồi|ngủ|chờ|đợi|làm|chạy|đọc|nhìn|nghỉ|vòng)\s+"
+    r"(?:khoảng\s+|gần\s+|đúng\s+|chừng\s+|tới\s+|đến\s+|hơn\s+)?$",
+    flags=re.IGNORECASE,
+)
+_HALF_HOUR_RE = re.compile(
+    r"\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mười\s+một|mười\s+hai)\s+rưỡi\b",
+    flags=re.IGNORECASE,
+)
+_HALF_HOUR_BEFORE_RE = re.compile(
+    r"\b(?:đến|tới|lúc|tầm|khoảng|vào|từ|quá|trước|sau|đúng|gần|sang|sáng|trưa|chiều|tối|đêm)\s+$",
+    flags=re.IGNORECASE,
+)
+_NON_TIME_UNIT_AFTER_RE = re.compile(
+    r"^\s+(?:triệu|nghìn|tỷ|lít|cân|ký|kg|phần|tiếng|giờ|tháng|năm|ngày|phút|mét|cm|tầng|cốc|ly|chén|bát|tô|gói|tờ|trang)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def find_fixed_time_reasons(text: str) -> tuple[str, ...]:
+    """Detect hardcoded weekdays or narrow clock times while avoiding ordinals and durations."""
+    reasons: list[str] = []
+
+    for match in _WEEKDAY_RE.finditer(text):
+        token = match.group(0)
+        normalized = re.sub(r"\s+", " ", token.lower())
+        if normalized == "chủ nhật":
+            reasons.append(f"fixed_weekday:{token}")
+            break
+        before = text[max(0, match.start() - 24) : match.start()]
+        after = text[match.end() : match.end() + 20]
+        if _ORDINAL_AFTER_RE.search(after) or _ORDINAL_BEFORE_RE.search(before):
+            continue
+        if (
+            _WEEKDAY_CAP_RE.fullmatch(token)
+            or re.search(r"[2-7]$", token)
+            or _WEEKDAY_BEFORE_RE.search(before)
+            or _WEEKDAY_AFTER_RE.search(after)
+        ):
+            reasons.append(f"fixed_weekday:{token}")
+            break
+
+    clock_found: str | None = None
+    for match in _CLOCK_NUM_RE.finditer(text):
+        before = text[max(0, match.start() - 28) : match.start()]
+        if ":" not in match.group(0) and _DURATION_BEFORE_RE.search(before):
+            continue
+        clock_found = match.group(0)
+        break
+
+    if clock_found is None:
+        for match in _CLOCK_SPOKEN_RE.finditer(text):
+            before = text[max(0, match.start() - 28) : match.start()]
+            if not _CLOCK_SUFFIX_RE.search(match.group(0)) and _DURATION_BEFORE_RE.search(before):
+                continue
+            clock_found = match.group(0)
+            break
+
+    if clock_found is None:
+        for match in _HALF_HOUR_RE.finditer(text):
+            before = text[max(0, match.start() - 24) : match.start()]
+            after = text[match.end() : match.end() + 20]
+            if _NON_TIME_UNIT_AFTER_RE.search(after):
+                continue
+            if _HALF_HOUR_BEFORE_RE.search(before):
+                clock_found = match.group(0)
+                break
+
+    if clock_found is not None:
+        reasons.append(f"fixed_clock_time:{clock_found}")
+
+    return tuple(reasons)
+
 
 @dataclass(frozen=True)
 class QualityCheckResult:
@@ -184,12 +290,14 @@ class QualityGate:
         max_sentences: int = 2,
         max_similarity: float = 0.45,
         cliche_patterns: Sequence[str] = CLICHE_PATTERNS,
+        reject_fixed_time: bool = True,
     ) -> None:
         self.min_words = min_words
         self.max_words = max_words
         self.max_sentences = max_sentences
         self.max_similarity = max_similarity
         self.cliche_patterns = tuple(p.lower() for p in cliche_patterns)
+        self.reject_fixed_time = reject_fixed_time
 
     def check(
         self,
@@ -232,6 +340,9 @@ class QualityGate:
             if pattern in lowered:
                 reasons.append(f"cliche:{pattern}")
                 break
+
+        if self.reject_fixed_time:
+            reasons.extend(find_fixed_time_reasons(cleaned))
 
         for prev in recent_quotes:
             if not prev:

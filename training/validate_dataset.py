@@ -15,8 +15,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.context import TIME_SLOTS
-from core.quality_gate import QualityGate, ngram_set, tokenize
+from core.context import TIME_SLOTS, VOICE_PROFILES
+from core.quality_gate import QualityGate, count_sentences, ngram_set, tokenize
 
 
 @dataclass
@@ -24,12 +24,49 @@ class ValidationReport:
     total_rows: int
     valid_rows: int
     rejected_schema: int
+    rejected_stale_prompt: int
     rejected_quality: int
+    rejected_fixed_time: int
     rejected_duplicate: int
     slot_counts: dict[str, int]
+    sentence_counts: dict[int, int]
+    short_quote_count: int
     overused_prefixes: list[tuple[str, int, float]]
     cleaned_records: list[dict[str, Any]]
     sample_errors: list[str]
+
+
+def _extract_user_text(record: dict[str, Any]) -> str:
+    messages = record.get("messages") or []
+    for msg in messages:
+        if isinstance(msg, dict) and msg.get("role") == "user":
+            return str(msg.get("content", ""))
+    return ""
+
+
+def _check_stale_prompt(record: dict[str, Any]) -> list[str]:
+    """Detect legacy 5-slot or stateful prompt fields incompatible with Rolling Pool runtime."""
+    issues: list[str] = []
+    meta = record.get("meta")
+    if isinstance(meta, dict):
+        raw_slot = meta.get("time_slot")
+        if raw_slot is not None and raw_slot not in TIME_SLOTS:
+            issues.append(f"invalid_slot:{raw_slot}")
+
+    user_text = _extract_user_text(record)
+    if "Ngày:" in user_text:
+        issues.append("stale_weekday_prompt")
+    if "Thời lượng ngồi máy:" in user_text:
+        issues.append("stale_uptime_prompt")
+    if "(late_night)" in user_text:
+        issues.append("stale_late_night_prompt")
+    if user_text.count("\n- ") > 1:
+        issues.append("too_many_prior_quotes")
+    if "(evening)" in user_text and "Giọng điệu bắt buộc:" in user_text:
+        expected_evening = VOICE_PROFILES["evening"].style_instructions
+        if expected_evening not in user_text:
+            issues.append("stale_evening_style")
+    return issues
 
 
 def _extract_assistant_text(record: dict[str, Any]) -> str | None:
@@ -65,8 +102,13 @@ def validate_records(
     records: list[dict[str, Any]],
     similarity_threshold: float = 0.55,
     max_prefix_ratio: float = 0.02,
+    reject_fixed_time: bool = True,
+    reject_stale_prompt: bool = True,
 ) -> ValidationReport:
-    gate = QualityGate(max_similarity=similarity_threshold)
+    gate = QualityGate(
+        max_similarity=similarity_threshold,
+        reject_fixed_time=reject_fixed_time,
+    )
     cleaned: list[dict[str, Any]] = []
     accepted_lower: set[str] = set()
     accepted_features: list[tuple[frozenset[str], frozenset[tuple[str, ...]]]] = []
@@ -74,9 +116,13 @@ def validate_records(
     prefix_counts: Counter[str] = Counter()
     slot_counts: dict[str, int] = {slot: 0 for slot in TIME_SLOTS}
     slot_counts["unknown"] = 0
+    sentence_counts: dict[int, int] = {1: 0, 2: 0}
+    short_quote_count = 0
 
     rejected_schema = 0
+    rejected_stale_prompt = 0
     rejected_quality = 0
+    rejected_fixed_time = 0
     rejected_duplicate = 0
     sample_errors: list[str] = []
 
@@ -94,10 +140,22 @@ def validate_records(
                 sample_errors.append(f"Line {idx}: invalid ChatML messages schema")
             continue
 
-        # Check intrinsic quality (length, emoji, cliché) first without cross-check
+        if reject_stale_prompt:
+            prompt_issues = _check_stale_prompt(rec)
+            if prompt_issues:
+                rejected_stale_prompt += 1
+                if len(sample_errors) < 10:
+                    sample_errors.append(f"Line {idx}: stale_prompt({', '.join(prompt_issues)})")
+                continue
+
+        # Check intrinsic quality (length, emoji, cliché, fixed time) first without cross-check
         base_verdict = gate.check(text, recent_quotes=())
         if not base_verdict.passed:
             rejected_quality += 1
+            if any(
+                r.startswith(("fixed_weekday:", "fixed_clock_time:")) for r in base_verdict.reasons
+            ):
+                rejected_fixed_time += 1
             if len(sample_errors) < 10:
                 sample_errors.append(f"Line {idx}: quality({', '.join(base_verdict.reasons)})")
             continue
@@ -140,6 +198,11 @@ def validate_records(
         slot = _extract_slot(rec)
         slot_counts[slot] = slot_counts.get(slot, 0) + 1
 
+        sc = count_sentences(base_verdict.cleaned_text)
+        sentence_counts[sc] = sentence_counts.get(sc, 0) + 1
+        if len(cand_tokens) <= 22:
+            short_quote_count += 1
+
         if len(cand_tokens) >= 3:
             prefix_counts[" ".join(cand_tokens[:3])] += 1
 
@@ -160,9 +223,13 @@ def validate_records(
         total_rows=len(records),
         valid_rows=len(cleaned),
         rejected_schema=rejected_schema,
+        rejected_stale_prompt=rejected_stale_prompt,
         rejected_quality=rejected_quality,
+        rejected_fixed_time=rejected_fixed_time,
         rejected_duplicate=rejected_duplicate,
         slot_counts=slot_counts,
+        sentence_counts=sentence_counts,
+        short_quote_count=short_quote_count,
         overused_prefixes=overused,
         cleaned_records=cleaned,
         sample_errors=sample_errors,
@@ -196,13 +263,22 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Tổng số dòng:      {report.total_rows}")
     print(f"Hợp lệ sau lọc:    {report.valid_rows}")
     print(f"Lỗi schema:        {report.rejected_schema}")
-    print(f"Rớt QualityGate:   {report.rejected_quality}")
+    print(f"Prompt cũ/lệch:    {report.rejected_stale_prompt}")
+    print(f"Rớt QualityGate:   {report.rejected_quality} (trong đó dính giờ/thứ: {report.rejected_fixed_time})")
     print(f"Bị trùng gần:      {report.rejected_duplicate}")
     print("Phân bổ theo khung giờ:")
     for slot in TIME_SLOTS:
         cnt = report.slot_counts.get(slot, 0)
         pct = (cnt / report.valid_rows * 100.0) if report.valid_rows else 0.0
         print(f"  - {slot:10s}: {cnt:5d} ({pct:5.1f}%)")
+    if report.valid_rows:
+        two_sent = report.sentence_counts.get(2, 0)
+        print(
+            f"Độ đa dạng nhịp:   1 câu={report.sentence_counts.get(1, 0)}, "
+            f"2 câu={two_sent} ({two_sent / report.valid_rows * 100:.1f}%), "
+            f"câu ngắn <=22 từ={report.short_quote_count} "
+            f"({report.short_quote_count / report.valid_rows * 100:.1f}%)"
+        )
 
     if report.overused_prefixes:
         print("Cảnh báo cụm 3 từ mở đầu lặp nhiều (> ngưỡng):")
@@ -229,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.strict and (
         report.rejected_schema > 0
+        or report.rejected_stale_prompt > 0
         or report.rejected_quality > 0
         or report.rejected_duplicate > 0
         or bool(report.overused_prefixes)

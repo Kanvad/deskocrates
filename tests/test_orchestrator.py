@@ -52,8 +52,8 @@ class TestOrchestratorAndRollingPool(unittest.TestCase):
             )
             stub = _StubProvider(
                 [
-                    "Ba giờ chiều là lúc đầu óc chạy chế độ tiết kiệm điện nhưng tay vẫn giả vờ gõ phím rất đều.",
-                    "Màn hình sáng trưng trước mặt còn tâm trí thì đang gửi đơn xin nghỉ phép đến tận năm giờ.",
+                    "Giữa buổi chiều là lúc đầu óc chạy chế độ tiết kiệm điện nhưng tay vẫn giả vờ gõ phím rất đều.",
+                    "Màn hình sáng trưng trước mặt còn tâm trí thì đang gửi đơn xin nghỉ phép đến tận cuối ngày.",
                 ]
             )
             orch = QuoteOrchestrator(
@@ -80,7 +80,7 @@ class TestOrchestratorAndRollingPool(unittest.TestCase):
             self.assertEqual(len(stub.seen_contexts), 2)
             self.assertEqual(
                 stub.seen_contexts[1].recent_quotes,
-                ("Ba giờ chiều là lúc đầu óc chạy chế độ tiết kiệm điện nhưng tay vẫn giả vờ gõ phím rất đều.",),
+                ("Giữa buổi chiều là lúc đầu óc chạy chế độ tiết kiệm điện nhưng tay vẫn giả vờ gõ phím rất đều.",),
             )
 
             # Next delivery pops FIFO from pool in 0ms without calling AI provider again
@@ -102,7 +102,7 @@ class TestOrchestratorAndRollingPool(unittest.TestCase):
             stub = _StubProvider(
                 [
                     "Cuộc sống là một hành trình dài nên hãy cố lên đừng bỏ cuộc nhé bạn ơi.",
-                    "Chín giờ sáng mở năm tab tài liệu lấy khí thế rồi quay sang lau lại bàn phím rất kỹ.",
+                    "Đầu buổi sáng mở năm tab tài liệu lấy khí thế rồi quay sang lau lại bàn phím rất kỹ.",
                     ProviderError("llama_timeout: quá 75s"),
                 ]
             )
@@ -142,7 +142,7 @@ class TestOrchestratorAndRollingPool(unittest.TestCase):
             )
             now = datetime(2027, 1, 15, 10, 0)
             fresh = QuoteResult(
-                text="Sáng thứ sáu mở bảng kế hoạch dài ba trang rồi ngồi nhìn con trỏ chuột nhấp nháy.",
+                text="Đầu buổi sáng mở bảng kế hoạch dài ba trang rồi ngồi nhìn con trỏ chuột nhấp nháy.",
                 time_slot="morning",
                 notification_title="Triết lý buổi sáng",
                 source="llama_cpp:v2.gguf",

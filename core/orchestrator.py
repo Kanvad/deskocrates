@@ -90,9 +90,17 @@ class QuoteOrchestrator:
                 return candidate, None
 
             last_error = f"quality_gate({', '.join(verdict.reasons)})"
+            extra_rule = (
+                ", không nhắc thứ trong tuần hay mốc giờ cụ thể"
+                if any(
+                    r.startswith(("fixed_weekday:", "fixed_clock_time:"))
+                    for r in verdict.reasons
+                )
+                else ""
+            )
             retry_hint = (
                 f"Câu vừa rồi không đạt ({', '.join(verdict.reasons)}). "
-                "Hãy viết ngắn gọn 15-35 từ, không sáo rỗng và không lặp ý cũ"
+                f"Hãy viết ngắn gọn 15-35 từ, không sáo rỗng, không lặp ý cũ{extra_rule}"
             )
 
         return None, last_error

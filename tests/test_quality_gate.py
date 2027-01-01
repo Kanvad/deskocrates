@@ -34,8 +34,8 @@ class TestQualityGate(unittest.TestCase):
         self.assertFalse(self.gate.check(too_long).passed)
 
     def test_rejects_near_duplicate(self) -> None:
-        prev = "Ba giờ chiều là minh chứng rõ nhất cho việc thời gian vừa trôi quá nhanh vừa trôi quá chậm."
-        cand = "Ba giờ chiều là minh chứng rõ nhất cho việc thời gian vừa trôi quá nhanh lại vừa trôi quá chậm."
+        prev = "Giữa buổi chiều là minh chứng rõ nhất cho việc thời gian vừa trôi quá nhanh vừa trôi quá chậm."
+        cand = "Giữa buổi chiều là minh chứng rõ nhất cho việc thời gian vừa trôi quá nhanh lại vừa trôi quá chậm."
         verdict = self.gate.check(cand, recent_quotes=[prev])
         self.assertFalse(verdict.passed)
         self.assertTrue(any(r.startswith("too_similar:") for r in verdict.reasons))
@@ -91,6 +91,48 @@ class TestQualityGate(unittest.TestCase):
             )
             self.assertFalse(verdict.passed, f"Failed to reject {ch!r}")
             self.assertIn("contains_emoji", verdict.reasons)
+
+    def test_rejects_hardcoded_weekdays_and_clock_times(self) -> None:
+        weekday_cases = (
+            "Sáng thứ Hai nào ta cũng tô màu lịch tuần rực rỡ rồi để đó nhìn cho đẹp.",
+            "Tắt báo thức vào tối thứ Sáu mang lại cảm giác tự do khó tả vô cùng.",
+            "Chủ Nhật là ngày ta hứa sẽ nghỉ ngơi nhưng vẫn mở máy xem danh sách việc.",
+            "Họp buổi sáng thứ 4 thường dài hơn lượng cà phê còn lại trong chiếc cốc.",
+        )
+        for text in weekday_cases:
+            verdict = self.gate.check(text)
+            self.assertFalse(verdict.passed, f"Expected weekday rejection: {text}")
+            self.assertTrue(
+                any(r.startswith("fixed_weekday:") for r in verdict.reasons),
+                verdict.reasons,
+            )
+
+        clock_cases = (
+            "Viết danh sách đầu việc lúc chín giờ sáng là một thể loại văn học viễn tưởng.",
+            "Đúng 14:30 mí mắt bắt đầu chịu sức hút lớn hơn mọi lời hứa kỷ luật.",
+            "Tới 9h30 mà cốc cà phê đầu ngày vẫn chưa giúp bộ não chịu khởi động.",
+            "Cả buổi sáng tỉnh táo nhưng đến mười một rưỡi câu hỏi ăn gì làm treo hệ thống.",
+            "Thông báo họp đột xuất lúc bốn giờ rưỡi biến buổi chiều thành bài kiểm tra nhẫn nại.",
+        )
+        for text in clock_cases:
+            verdict = self.gate.check(text)
+            self.assertFalse(verdict.passed, f"Expected clock rejection: {text}")
+            self.assertTrue(
+                any(r.startswith("fixed_clock_time:") for r in verdict.reasons),
+                verdict.reasons,
+            )
+
+    def test_allows_vietnamese_ordinals_and_durations(self) -> None:
+        valid_cases = (
+            "Bộ não cần năng lượng để làm việc nên lại tiêu thêm sức đi pha ly cà phê thứ hai.",
+            "Đọc tới trang thứ tư thì dòng chữ bắt đầu trôi chậm hơn cả tốc độ chớp mắt.",
+            "Ngồi nhìn con trỏ nhấp nháy suốt hai giờ giúp ta hiểu sâu sắc hơn về sự tĩnh lặng.",
+            "Mất hơn một giờ để sắp xếp danh sách việc cần làm rồi ta thấy mình xứng đáng được nghỉ.",
+            "Sửa lại bản nháp lần thứ năm mới nhận ra câu đầu tiên viết vội lại là câu ổn nhất.",
+        )
+        for text in valid_cases:
+            verdict = self.gate.check(text)
+            self.assertTrue(verdict.passed, f"False positive on {text!r}: {verdict.reasons}")
 
 
 if __name__ == "__main__":
