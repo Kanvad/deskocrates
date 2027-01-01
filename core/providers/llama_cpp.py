@@ -142,31 +142,10 @@ def resolve_gguf_model_path(configured_path: str = "") -> Path | None:
         if env_path.is_file():
             return env_path.resolve()
 
-    search_dirs: list[Path] = []
-
+    # Empty configured path: only the model sitting beside the .AppImage is used.
     appimage_file = os.environ.get("APPIMAGE", "").strip()
     if appimage_file:
-        appimage_dir = Path(appimage_file).resolve().parent
-        search_dirs.extend([appimage_dir, appimage_dir / "models"])
-
-    owd = os.environ.get("OWD", "").strip()
-    if owd:
-        owd_path = Path(owd)
-        search_dirs.extend([owd_path, owd_path / "models"])
-
-    xdg_data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    search_dirs.append(xdg_data / "deskocrates" / "models")
-
-    search_dirs.extend(
-        [
-            APP_ROOT / "models",
-            APP_ROOT / "training",
-            APP_ROOT,
-        ]
-    )
-
-    for directory in search_dirs:
-        matches = _iter_gguf_in_dir(directory)
+        matches = _iter_gguf_in_dir(Path(appimage_file).resolve().parent)
         if matches:
             return matches[0]
 

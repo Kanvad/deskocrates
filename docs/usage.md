@@ -41,7 +41,7 @@ Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để ch�
 - **Khởi động cùng hệ thống:** Tự tạo hoặc xóa tệp `.desktop` trong `~/.config/autostart/deskocrates.desktop`.
 - **Nguồn sinh câu (100% offline):**
   - `Offline Mạch`: Dùng 100 mạch biên soạn sẵn trong `data/arcs_vi.json` (400 câu, 4 khung giờ), 0ms, 0% CPU.
-  - `AI Nội bộ GGUF`: Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` đi kèm ứng dụng. Nếu để trống đường dẫn model, ứng dụng tự tìm `deskocrates.gguf` đặt cạnh file `.AppImage`, trong `~/.local/share/deskocrates/models/`, hoặc `training/`.
+  - `AI Nội bộ GGUF`: Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` đi kèm ứng dụng. Nếu để trống đường dẫn model, ứng dụng chỉ dùng model `.gguf` đặt cạnh file `.AppImage` (hoặc đường dẫn trong biến `DESKOCRATES_MODEL_PATH`). Chạy từ mã nguồn thì cần chọn đường dẫn model trong `Cài đặt`.
 - **Kho câu AI dự trữ (Rolling Pool):**
   - Hiển thị trực tiếp số câu sẵn của cả 4 khung giờ (`Sáng | Trưa | Chiều | Tối`).
   - **Số câu trữ mỗi khung giờ (`2–15`, mặc định `5`):** Ứng dụng tự nạp bù ở nền khi số câu còn dưới ngưỡng thấp (`2`), giữ nguyên qua ngày mới và tự dọn câu chưa đọc quá **7 ngày**.

@@ -75,6 +75,20 @@ class TestLlamaCppProvider(unittest.TestCase):
                 found = resolve_gguf_model_path("")
                 self.assertEqual(found, fake_model.resolve())
 
+    def test_resolve_gguf_empty_path_ignores_other_locations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            xdg = Path(tmp) / "xdg"
+            (xdg / "deskocrates" / "models").mkdir(parents=True)
+            (xdg / "deskocrates" / "models" / "x.gguf").write_bytes(b"GGUF")
+            env = {
+                "XDG_DATA_HOME": str(xdg),
+                "DESKOCRATES_MODEL_PATH": "",
+                "OWD": str(Path(tmp)),
+            }
+            with patch.dict(os.environ, env, clear=False):
+                os.environ.pop("APPIMAGE", None)
+                self.assertIsNone(resolve_gguf_model_path(""))
+
     def test_fake_llama_binary_executes_and_parses_single_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
