@@ -7,7 +7,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT_BIN="$REPO_ROOT/bin/llama-completion"
 WORK_DIR="${LLAMA_BUILD_CACHE:-$REPO_ROOT/build/llama-cpp-src}"
-LLAMA_CPP_REF="${LLAMA_CPP_REF:-87e4d57}"
+LLAMA_CPP_REF="${LLAMA_CPP_REF:-v1.3.0}"
 NATIVE_FLAG="${GGML_NATIVE:-OFF}"
 REBUILD=0
 
@@ -39,13 +39,15 @@ fi
 mkdir -p "$(dirname "$WORK_DIR")" "$REPO_ROOT/bin"
 
 if [[ ! -d "$WORK_DIR/.git" ]]; then
-    echo "[build_llama_bin] Đang tải mã nguồn llama.cpp tại ref ${LLAMA_CPP_REF}..."
+    echo "[build_llama_bin] Khởi tạo repo llama.cpp..."
     mkdir -p "$WORK_DIR"
     git -C "$WORK_DIR" init
     git -C "$WORK_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
-    git -C "$WORK_DIR" fetch --depth 1 origin "$LLAMA_CPP_REF"
-    git -C "$WORK_DIR" checkout --detach FETCH_HEAD
 fi
+
+echo "[build_llama_bin] Đang đồng bộ mã nguồn llama.cpp tại ref ${LLAMA_CPP_REF}..."
+git -C "$WORK_DIR" fetch --depth 1 origin "$LLAMA_CPP_REF"
+git -C "$WORK_DIR" checkout --detach FETCH_HEAD
 
 echo "[build_llama_bin] Đang biên dịch llama-completion (ref=$LLAMA_CPP_REF, GGML_NATIVE=$NATIVE_FLAG)..."
 cmake -S "$WORK_DIR" -B "$WORK_DIR/build" \

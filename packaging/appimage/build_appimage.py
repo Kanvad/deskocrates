@@ -28,7 +28,7 @@ APPIMAGETOOL_URL = (
     f"https://github.com/AppImage/appimagetool/releases/download/"
     f"{APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
 )
-APPIMAGETOOL_SHA256 = "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
+APPIMAGETOOL_SHA256 = "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1"
 
 # Low-level host glibc, loader, and GPU/display driver libraries excluded per AppImage spec
 EXCLUDED_LIB_PREFIXES: tuple[str, ...] = (

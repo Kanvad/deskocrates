@@ -34,9 +34,11 @@ Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để ch�
 Để tạo file `dist/Deskocrates-x86_64.AppImage` tự chứa toàn bộ Python, PyQt6, D-Bus và `bin/llama-completion`:
 
 ```bash
-# Tự động biên dịch bin/llama-completion (-march=native) nếu chưa có và đóng gói AppImage
+# Tự động biên dịch bin/llama-completion (mặc định GGML_NATIVE=OFF cho bản portable; truyền --native nếu chỉ chạy trên máy này) và đóng gói AppImage
 python3 packaging/appimage/build_appimage.py --link-model
 ```
+
+Để đóng gói AppImage tương thích đa distro (nền Ubuntu 22.04 / glibc 2.35), sử dụng container `packaging/appimage/Dockerfile.build`.
 
 Khi mang sang thư mục hoặc máy Linux khác, đặt tệp model `.gguf` (ví dụ `deskocrates.gguf`) **nằm cùng thư mục ở bên ngoài file `.AppImage`** (không nén vào trong SquashFS để hệ điều hành `mmap` trực tiếp tốc độ cao), sau đó chạy trực tiếp `./Deskocrates-x86_64.AppImage`.
 
