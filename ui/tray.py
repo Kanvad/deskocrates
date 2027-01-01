@@ -41,8 +41,14 @@ class TrayController(QSystemTrayIcon):
     quit_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(build_minimal_tray_icon(active=True), parent)
-        self.setToolTip("Deskocrates")
+        self._icon_active = build_minimal_tray_icon(active=True)
+        self._icon_paused = build_minimal_tray_icon(active=False)
+        super().__init__(self._icon_active, parent)
+        self._last_enabled: bool | None = True
+        self._last_toggle_text: str = ""
+        self._last_tooltip: str = "Deskocrates"
+        self._last_interval: int | None = None
+        self.setToolTip(self._last_tooltip)
 
         self._menu = QMenu()
 
@@ -85,13 +91,26 @@ class TrayController(QSystemTrayIcon):
             self.toggle_window_requested.emit()
 
     def update_state(self, enabled: bool, interval_minutes: int, countdown_text: str) -> None:
-        self.setIcon(build_minimal_tray_icon(active=enabled))
-        if enabled:
-            self._action_toggle.setText(f"Tạm dừng hẹn giờ ({countdown_text})")
-            self.setToolTip(f"Deskocrates - Đang chạy ({countdown_text})")
-        else:
-            self._action_toggle.setText("Tiếp tục hẹn giờ")
-            self.setToolTip("Deskocrates - Đang tạm dừng")
+        if enabled != self._last_enabled:
+            self.setIcon(self._icon_active if enabled else self._icon_paused)
+            self._last_enabled = enabled
 
-        for minutes, action in self._interval_actions.items():
-            action.setChecked(minutes == interval_minutes)
+        if enabled:
+            toggle_text = f"Tạm dừng hẹn giờ ({countdown_text})"
+            tooltip_text = f"Deskocrates - Đang chạy ({countdown_text})"
+        else:
+            toggle_text = "Tiếp tục hẹn giờ"
+            tooltip_text = "Deskocrates - Đang tạm dừng"
+
+        if toggle_text != self._last_toggle_text:
+            self._action_toggle.setText(toggle_text)
+            self._last_toggle_text = toggle_text
+
+        if tooltip_text != self._last_tooltip:
+            self.setToolTip(tooltip_text)
+            self._last_tooltip = tooltip_text
+
+        if interval_minutes != self._last_interval:
+            for minutes, action in self._interval_actions.items():
+                action.setChecked(minutes == interval_minutes)
+            self._last_interval = interval_minutes

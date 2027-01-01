@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
@@ -113,7 +113,10 @@ class MainWindow(QMainWindow):
         self._prefetched_mode: str = ""
         self._consume_prefetch_on_finish = False
         self._quitting = False
-        self._remaining_seconds = self.config.interval_minutes * 60
+        self._next_fire_at: datetime = datetime.now() + timedelta(
+            minutes=self.config.interval_minutes
+        )
+        self._paused_remaining_seconds: int = self.config.interval_minutes * 60
 
         self.setWindowTitle("Deskocrates")
         self.setMinimumSize(420, 540)
@@ -307,57 +310,80 @@ class MainWindow(QMainWindow):
         self.fav_btn.setText("Đã lưu" if quote.is_favorite else "Lưu")
         self.copy_btn.setEnabled(True)
 
-    def _format_countdown(self) -> str:
-        mins, secs = divmod(max(0, self._remaining_seconds), 60)
-        return f"{mins:02d}:{secs:02d}"
+    def _remaining_seconds(self, now: datetime | None = None) -> int:
+        if not self.config.enabled:
+            return max(0, self._paused_remaining_seconds)
+        ref = now or datetime.now()
+        delta = (self._next_fire_at - ref).total_seconds()
+        return max(0, int(delta + 0.999)) if delta > 0 else 0
+
+    def _reset_deadline(self, now: datetime | None = None) -> None:
+        ref = now or datetime.now()
+        self._next_fire_at = ref + timedelta(minutes=self.config.interval_minutes)
+        self._paused_remaining_seconds = self.config.interval_minutes * 60
+
+    def _format_countdown(self, seconds: int | None = None) -> str:
+        secs = self._remaining_seconds() if seconds is None else max(0, seconds)
+        mins, rem = divmod(secs, 60)
+        return f"{mins:02d}:{rem:02d}"
+
+    def _format_tray_countdown(self, seconds: int) -> str:
+        if self.isVisible() and not self.isMinimized():
+            return self._format_countdown(seconds)
+        secs = max(0, seconds)
+        if secs < 60:
+            return "< 1p"
+        return f"{(secs + 59) // 60}p"
 
     def _refresh_header_and_controls(self) -> None:
         now = datetime.now()
-        slot = resolve_time_slot(now)
-        voice = VOICE_PROFILES[slot]
-        self.context_label.setText(f"{voice.label} - {voice.tone_summary}")
+        remaining = self._remaining_seconds(now)
+        countdown_str = self._format_countdown(remaining)
 
-        countdown_str = self._format_countdown()
-        if not self.config.enabled:
-            self.countdown_label.setText("Hẹn giờ tự động: Đang tạm dừng")
-            self.pause_btn.setText("Tiếp tục hẹn giờ")
-        elif is_in_quiet_hours(now, self.config):
-            self.countdown_label.setText(
-                f"Đang trong giờ yên lặng ({self.config.quiet_start} - {self.config.quiet_end})"
-            )
-            self.pause_btn.setText("Tạm dừng hẹn giờ")
-        else:
-            self.countdown_label.setText(f"Thông báo kế tiếp sau: {countdown_str}")
-            self.pause_btn.setText("Tạm dừng hẹn giờ")
+        if self.isVisible() and not self.isMinimized():
+            slot = resolve_time_slot(now)
+            voice = VOICE_PROFILES[slot]
+            self.context_label.setText(f"{voice.label} - {voice.tone_summary}")
 
-        for minutes, btn in self._preset_buttons.items():
-            btn.setChecked(minutes == self.config.interval_minutes)
+            if not self.config.enabled:
+                self.countdown_label.setText("Hẹn giờ tự động: Đang tạm dừng")
+                self.pause_btn.setText("Tiếp tục hẹn giờ")
+            elif is_in_quiet_hours(now, self.config):
+                self.countdown_label.setText(
+                    f"Đang trong giờ yên lặng ({self.config.quiet_start} - {self.config.quiet_end})"
+                )
+                self.pause_btn.setText("Tạm dừng hẹn giờ")
+            else:
+                self.countdown_label.setText(f"Thông báo kế tiếp sau: {countdown_str}")
+                self.pause_btn.setText("Tạm dừng hẹn giờ")
 
-        if self.custom_interval_spin.value() != self.config.interval_minutes:
-            self.custom_interval_spin.blockSignals(True)
-            self.custom_interval_spin.setValue(self.config.interval_minutes)
-            self.custom_interval_spin.blockSignals(False)
+            for minutes, btn in self._preset_buttons.items():
+                btn.setChecked(minutes == self.config.interval_minutes)
+
+            if self.custom_interval_spin.value() != self.config.interval_minutes:
+                self.custom_interval_spin.blockSignals(True)
+                self.custom_interval_spin.setValue(self.config.interval_minutes)
+                self.custom_interval_spin.blockSignals(False)
 
         if self.tray is not None:
             self.tray.update_state(
                 enabled=self.config.enabled,
                 interval_minutes=self.config.interval_minutes,
-                countdown_text=countdown_str,
+                countdown_text=self._format_tray_countdown(remaining),
             )
 
     def _on_second_tick(self) -> None:
         now = datetime.now()
         if self.config.enabled:
-            if self._remaining_seconds > 0:
-                self._remaining_seconds -= 1
+            remaining = self._remaining_seconds(now)
             if (
-                0 < self._remaining_seconds <= 90
+                0 < remaining <= 90
                 and self.config.source_mode != "offline"
                 and not is_in_quiet_hours(now, self.config)
             ):
                 self._maybe_start_prefetch()
-            if self._remaining_seconds <= 0:
-                self._remaining_seconds = self.config.interval_minutes * 60
+            if remaining <= 0:
+                self._reset_deadline(now)
                 if not is_in_quiet_hours(now, self.config):
                     self.trigger_quote(manual=False)
         self._refresh_header_and_controls()
@@ -432,15 +458,22 @@ class MainWindow(QMainWindow):
         clamped = max(1, min(360, int(minutes)))
         self.config.interval_minutes = clamped
         self.storage.save_config(self.config)
-        self._remaining_seconds = clamped * 60
+        self._reset_deadline()
         self.status_label.setText(f"Đã đặt chu kỳ thông báo: mỗi {clamped} phút.")
         self._refresh_header_and_controls()
 
     def toggle_enabled(self) -> None:
-        self.config.enabled = not self.config.enabled
+        now = datetime.now()
+        if self.config.enabled:
+            self._paused_remaining_seconds = self._remaining_seconds(now)
+            self.config.enabled = False
+        else:
+            self.config.enabled = True
+            rem = self._paused_remaining_seconds
+            if rem <= 0:
+                rem = self.config.interval_minutes * 60
+            self._next_fire_at = now + timedelta(seconds=rem)
         self.storage.save_config(self.config)
-        if self.config.enabled and self._remaining_seconds <= 0:
-            self._remaining_seconds = self.config.interval_minutes * 60
         state_text = "đã bật lại" if self.config.enabled else "đã tạm dừng"
         self.status_label.setText(f"Hẹn giờ tự động {state_text}.")
         self._refresh_header_and_controls()
@@ -464,7 +497,7 @@ class MainWindow(QMainWindow):
             return
 
         if manual:
-            self._remaining_seconds = self.config.interval_minutes * 60
+            self._reset_deadline()
 
         now = datetime.now()
         if self._has_valid_prefetch(now) and self._prefetched_quote is not None:
@@ -558,7 +591,7 @@ class MainWindow(QMainWindow):
             self.config = dialog.result_config()
             self.storage.save_config(self.config)
             if self.config.interval_minutes != old_interval:
-                self._remaining_seconds = self.config.interval_minutes * 60
+                self._reset_deadline()
             idx = self.source_combo.findData(self.config.source_mode)
             if idx >= 0:
                 self.source_combo.blockSignals(True)
@@ -576,6 +609,7 @@ class MainWindow(QMainWindow):
             self.show()
             self.raise_()
             self.activateWindow()
+            self._refresh_header_and_controls()
 
     def quit_application(self) -> None:
         self._quitting = True
