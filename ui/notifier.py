@@ -38,7 +38,13 @@ def _send_via_python_dbus(
             title,
             html.escape(body, quote=False),
             dbus.Array([], signature="s"),
-            dbus.Dictionary({"urgency": urgency_byte}, signature="sv"),
+            dbus.Dictionary(
+                {
+                    "urgency": urgency_byte,
+                    "desktop-entry": "deskocrates",
+                },
+                signature="sv",
+            ),
             dbus.Int32(timeout_ms),
         )
         return True, None
