@@ -22,6 +22,8 @@ class TestNotifierAndLock(unittest.TestCase):
         class _FakeInterface:
             def Notify(self, app_name, replaces_id, icon, summary, body, actions, hints, timeout):
                 captured["body"] = body
+                captured["actions"] = actions
+                captured["hints"] = hints
 
         fake_dbus = types.SimpleNamespace(
             Byte=lambda v: v,
@@ -42,6 +44,11 @@ class TestNotifierAndLock(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIsNone(err)
         self.assertEqual(captured["body"], "A &lt; B &amp; C &gt; D")
+        self.assertEqual(captured["actions"], [])
+        self.assertEqual(
+            captured["hints"],
+            {"urgency": 1, "desktop-entry": "deskocrates"},
+        )
 
     def test_notify_send_restores_host_ld_library_path(self) -> None:
         seen_env: dict[str, str] = {}
