@@ -24,10 +24,9 @@ Yếu tố quyết định độ phong phú và độ "duyên" của model nằm
 2. **Định dạng prompt độc lập ngày/phiên (Stateless Prompt):**
    - Không đưa `Ngày:` (thứ trong tuần) hay `Thời lượng ngồi máy:` vào prompt để các câu được sinh sẵn trong Rolling Pool (lưu tối đa 7 ngày) không bao giờ nói lệch ngày và đạt tỷ lệ tái sử dụng KV cache cao nhất.
    - Lượt nối mạch truyền đúng **1 câu gần nhất cùng khung giờ** (`max_recent=1`), khớp hoàn toàn giữa `training/prepare_dataset.py` và `core/providers/base.py`.
-3. **Cân bằng 3 loại lượt:**
-   - **Mở mạch (Opening):** Chỉ nhận `Khung giờ` + `Giọng điệu bắt buộc`.
-   - **Nối mạch (Continuation):** Kèm 1 câu gần nhất cùng khung giờ để model bám tiếp ý hoặc ẩn dụ.
-   - **Chuyển khung giờ (Transition):** Câu trước ở khung giờ cũ, câu đích chuyển mượt sang giọng khung giờ kế tiếp (`morning -> noon -> afternoon -> evening -> morning`).
+3. **Cân bằng loại lượt & độ đa dạng nhịp câu:**
+   - **Mở mạch (Opening) & Nối mạch (Continuation):** Chiếm tỷ trọng chủ đạo để khớp sát cách Rolling Pool vận hành (`refill_pool_slot` luôn nối mạch trong cùng khung giờ với `max_recent=1`).
+   - **Đa dạng nhịp câu:** Kết hợp cả **câu ngắn sắc sảo (12–22 từ)** lẫn **dạng 2 câu ngắn (dựng bối cảnh + bẻ lái)** thay vì 100% câu ghép dài 30 từ.
 4. **Ma trận chủ đề × kỹ thuật hài:**
    - Phủ tối thiểu **50 chủ đề đời thường** (cà phê, tab trình duyệt, deadline, cơn buồn ngủ, danh sách việc cần làm, sự trì hoãn, tiếng bàn phím, mưa nắng, chiếc ghế, trí nhớ ngắn hạn, cơm trưa, thông báo điện thoại, lời hứa ngủ sớm...).
    - Kết hợp **6 kỹ thuật hài triết lý**: nghịch lý logic, nghiêm túc hóa chuyện nhỏ, đảo ngược nhân quả, tự trào điềm tĩnh, đối chiếu triết học với đời thường, bẻ lái cuối câu.
@@ -44,13 +43,19 @@ Yếu tố quyết định độ phong phú và độ "duyên" của model nằm
    ```bash
    python3 training/prepare_dataset.py --arcs data/arcs_vi.json --out-dir training/data_generated
    ```
-2. Sau khi mở rộng thêm dữ liệu vào file JSONL (theo cùng định dạng `messages` ChatML), chạy kiểm định chất lượng:
+2. Nếu nâng cấp từ dữ liệu cũ (5 khung giờ hoặc có `Ngày:` / mốc giờ cố định), chạy bước migrate trước:
    ```bash
-   python3 training/validate_dataset.py --input training/data_generated/train.jsonl --strict
+   python3 training/migrate_dataset.py --backup
+   ```
+3. Sau khi mở rộng thêm dữ liệu vào file JSONL (theo cùng định dạng `messages` ChatML), chạy kiểm định chất lượng:
+   ```bash
+   python3 training/validate_dataset.py --input training/data_generated/train_clean.jsonl --strict
    ```
    Script tự động kiểm tra và báo cáo:
    - Độ dài chuẩn (10–45 từ, 1–2 câu), dấu kết câu, tỷ lệ tiếng Việt.
    - Không dính từ khóa sáo rỗng, câu khẩu hiệu, hoặc emoji.
-   - Phân bổ đều 4 khung giờ (`25%` mỗi khung giờ).
+   - **Không nhắc thứ trong tuần hoặc mốc giờ đồng hồ cố định** (chặn cả lúc kiểm định lẫn ở runtime `QualityGate`).
+   - **Không dính prompt cũ** (`Ngày:`, `Thời lượng ngồi máy:`, `late_night`, `>1` câu lịch sử).
+   - Phân bổ đều 4 khung giờ (`25%` mỗi khung giờ) và thống kê tỷ lệ câu ngắn / 2 câu.
    - Đa dạng cấu trúc mở câu (không để quá 2% mẫu trùng cụm 3 từ đầu tiên trên tập lớn).
    - Khử trùng lặp gần (*near-deduplication* bằng n-gram Jaccard similarity).
