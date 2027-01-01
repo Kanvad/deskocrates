@@ -9,7 +9,7 @@
 - **Chạy ngay hoàn toàn Offline:** Đi kèm kho mạch biên soạn sẵn và bộ lọc chống trùng lặp, không cần API key hay kết nối mạng.
 - **Nhúng sẵn AI GGUF nội bộ (không cần Ollama):** Đóng kèm binary `llama.cpp` mỏng tối ưu CPU (`bin/llama-completion`), lưu KV Cache trên RAM `tmpfs`, tự sinh trước ngầm 1 câu (`Prefetch`) để phản hồi tức thì 0ms và xả sạch 100% RAM model sau khi sinh câu. Vẫn hỗ trợ tùy chọn Ollama hoặc API chuẩn OpenAI-compatible.
 - **Đóng gói 1 file AppImage độc lập:** Kèm bộ công cụ tạo `Deskocrates-x86_64.AppImage` tự chứa Python, PyQt6, D-Bus và `llama.cpp`.
-- **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji, không phụ thuộc file icon ảnh ngoài), thu gọn xuống System Tray và gửi thông báo gốc qua D-Bus (`org.freedesktop.Notifications`, dự phòng `notify-send`).
+- **Tối giản và ổn định trên KDE Plasma:** Giao diện PyQt6 thuần chữ (không emoji; icon System Tray vẽ trực tiếp trong bộ nhớ, bản AppImage kèm icon `deskocrates.svg`/PNG cho desktop integration), thu gọn xuống System Tray và gửi thông báo gốc qua D-Bus (`org.freedesktop.Notifications`, dự phòng `notify-send`).
 
 ## Yêu cầu hệ thống
 

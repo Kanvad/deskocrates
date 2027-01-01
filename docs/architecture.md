@@ -8,16 +8,17 @@
 Context Collector (Giờ, Giọng điệu, Thứ, Thời lượng phiên)
         |
         v
-Quote Orchestrator  <--->  SQLite Storage (Lịch sử + Trạng thái mạch)
+Quote Orchestrator  <--->  SQLite Storage (WAL: Lịch sử + Trạng thái mạch)
    |            |
-   | Offline    | Ollama / OpenAI-compatible (Hybrid)
+   | Offline    | llama_cpp (GGUF) / Ollama / OpenAI-compatible (Hybrid)
    v            v
-Arc Engine   AI Provider ---> Quality Gate (Độ dài, Chống sáo rỗng, Chống lặp)
+Arc Engine   AI Provider ---> Quality Gate (Độ dài, Ngôn ngữ VI, Dấu kết câu,
+   |                          Chống lặp từ, Chống sáo rỗng, Chống trùng gần)
    |                                | (Đạt)               | (Rớt / Lỗi)
    +--------------------------------+ <-------------------+ (Fallback)
         |
         v
-KDE Notification (notify-send / D-Bus) + PyQt6 UI + Lưu lịch sử
+KDE Notification (D-Bus / notify-send) + PyQt6 UI + Lưu lịch sử
 ```
 
 ## 2. Năm khung giờ và giọng điệu tương ứng
@@ -48,4 +49,4 @@ Hệ thống không chỉ thay đổi chủ đề mà còn thay đổi sắc th�
 - **`core/storage.py`**: Lưu cấu hình tại `~/.config/deskocrates/config.json` và lịch sử/trạng thái mạch bằng SQLite tại `~/.local/share/deskocrates/history.db`.
 - **`ui/`**:
   - Toàn bộ chữ giao diện, menu chuột phải System Tray và tiêu đề thông báo là văn bản thuần tiếng Việt, không emoji và không đọc file ảnh/SVG ngoài.
-  - Icon khay hệ thống (bắt buộc bởi giao thức StatusNotifierItem của KDE) được vẽ tối giản trực tiếp bằng `QPainter` trên `QPixmap` trong bộ nhớ.
+  - Icon khay hệ thống (bắt buộc bởi giao thức StatusNotifierItem của KDE) được vẽ tối giản trực tiếp bằng `QPainter` trên `QPixmap` trong bộ nhớ (được cache để tránh vẽ lại mỗi giây). Bản đóng gói AppImage đính kèm `deskocrates.svg` và PNG để tích hợp menu ứng dụng.

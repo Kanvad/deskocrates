@@ -3,11 +3,11 @@
 ## 1. Chạy ứng dụng
 
 ```bash
-cd /home/rain/Desktop/deskocrates
+cd /path/to/deskocrates
 ./run.sh
 ```
 
-Ứng dụng có cơ chế chống mở trùng tiến trình: nếu đã có một bản đang chạy nền trên System Tray, lần mở tiếp theo sẽ tự thoát nhẹ để tránh bắn trùng thông báo.
+Ứng dụng có cơ chế chống mở trùng tiến trình: nếu đã có một bản đang chạy nền trên System Tray, lần mở tiếp theo sẽ tự đánh thức và đưa cửa sổ đang chạy lên phía trước thay vì bắn trùng thông báo.
 
 ## 2. Điều khiển cơ bản
 
@@ -45,7 +45,7 @@ Khi mang sang thư mục hoặc máy Linux khác, đặt tệp model `.gguf` (v�
 - Cấu hình: `~/.config/deskocrates/config.json`
 - Cơ sở dữ liệu lịch sử & trạng thái mạch: `~/.local/share/deskocrates/history.db`
 
-## 5. Xử lý sự cố nhanh
+## 6. Xử lý sự cố nhanh
 
 - **Không thấy popup thông báo trên KDE:** Kiểm tra bằng `./run.sh --once` trong terminal và đảm bảo chế độ *Do Not Disturb* trên KDE chưa bật. Ứng dụng ưu tiên gọi trực tiếp D-Bus `org.freedesktop.Notifications` nên vẫn chạy tốt ngay cả khi `notify-send` trên hệ thống bị lỗi thư viện.
 - **Ollama không phản hồi:** Khởi động dịch vụ bằng `ollama serve` (hoặc `systemctl --user start ollama`), sau đó kiểm tra tên model đã nạp bằng `ollama list`.

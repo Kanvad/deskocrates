@@ -32,14 +32,17 @@ Hướng dẫn này giúp bạn tận dụng hạn mức GPU trên Google Colab 
 Đặt tệp `.gguf` đã tải (ví dụ `deskocrates-q4_k_m.gguf`) vào cùng thư mục với `training/Modelfile`, sau đó chạy:
 
 ```bash
-cd /home/rain/Desktop/deskocrates/training
+cd /path/to/deskocrates/training
 ollama create deskocrates -f Modelfile
 ```
 
-Kiểm tra nhanh model mới:
+Kiểm tra nhanh model mới (dùng đúng định dạng prompt trong `core/providers/base.py` và `training/Modelfile` với `num_ctx=512`, `num_predict=80`):
 
 ```bash
-ollama run deskocrates "Khung giờ: afternoon (Giọng: cạn pin, điềm tĩnh tự trào). Thứ: Thứ Tư. Mở một mạch mới."
+ollama run deskocrates "Khung giờ: Buổi chiều (afternoon).
+Giọng điệu bắt buộc: Giọng cạn pin, điềm tĩnh tỉnh bơ (dry deadpan), tự trào nhẹ nhàng về việc tồn tại bằng quán tính, não chạy chế độ tiết kiệm điện và thương lượng với đồng hồ.
+Ngày: Thứ Tư. Thời lượng ngồi máy: 180 phút.
+Hãy mở một suy nghĩ mới đúng giọng khung giờ này."
 ```
 
 ## 5. Kết nối với ứng dụng & tiết kiệm RAM
