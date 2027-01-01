@@ -9,19 +9,35 @@
   - **Trưa (`11:00–14:00`):** Lơ mơ, chậm nhịp, vô tri duyên dáng.
   - **Chiều (`14:00–18:00`):** Cạn pin, điềm tĩnh tự trào (*dry deadpan*).
   - **Tối (`18:00–05:00`):** Thả lỏng, dí dỏm thân mật, pha chút trầm lắng cuối ngày.
-- **Chỉ 2 chế độ nguồn — 100% Offline:**
+- **2 chế độ nguồn — 100% Offline:**
   - **`Offline Mạch`:** Dùng 100 mạch biên soạn sẵn (25 mạch × 4 khung giờ = 400 câu), 0ms, 0% CPU.
-  - **`AI Nội bộ (GGUF)`:** Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` nhúng sẵn (`llama.cpp`), không cần Ollama hay kết nối mạng, tự xả 100% RAM sau khi sinh câu.
+  - **`AI Nội bộ (GGUF)`:** Chạy trực tiếp tệp `.gguf` qua binary `llama-completion` (`llama.cpp`), không cần Ollama hay kết nối mạng, tự xả 100% RAM sau khi sinh câu.
 - **Kho câu dự trữ Rolling Pool (phản hồi 0ms):** Trữ sẵn 5 câu / khung giờ trong SQLite, tự nạp bù ở nền khi còn `< 2` câu (an toàn pin laptop: chỉ tự nạp khi cắm sạc AC hoặc pin `>= 30%`), giữ nguyên qua ngày mới và tự dọn câu quá **7 ngày**. Bấm tay hay hẹn giờ đều hiện tức thì **0ms**.
-- **Đóng gói 2 dạng phát hành:** Bản gọn `.AppImage` (~50 MB) và **Bản đầy đủ `.tar.gz`** gồm `Deskocrates-x86_64.AppImage` + `deskocrates.gguf` (đặt rời để OS `mmap` trực tiếp) + `README.txt` + `SHA256SUMS.txt`.
-- **Tự train phong cách riêng (Style Retraining Kit):** Thư mục `training/` kèm script chuẩn hóa/kiểm định dữ liệu và Notebook Google Colab Unsloth để bạn fine-tune model `.gguf` theo giọng điệu riêng và thay nóng vào ứng dụng.
+- **Tối giản trên KDE Plasma:** Giao diện PyQt6 thu gọn xuống System Tray, gửi thông báo gốc qua D-Bus (`org.freedesktop.Notifications`, dự phòng `notify-send`).
+- **Tự train phong cách riêng:** Thư mục `training/` kèm script chuẩn hóa/kiểm định dữ liệu và Notebook Google Colab để fine-tune model `.gguf` theo giọng điệu riêng và thay nóng vào ứng dụng.
 
 ## Yêu cầu hệ thống
 
 - Linux desktop x86_64 có D-Bus Notifications (đã thử nghiệm trên KDE Plasma / Wayland)
-- Nếu chạy từ mã nguồn: Python 3.10+, `PyQt6` và `dbus-python` (hoặc `notify-send`) — *không cần cài nếu chạy bản `.AppImage` hoặc `.tar.gz`*
+- **Bản phát hành (`.tar.gz` / `.AppImage`):** Không cần cài thêm Python hay `PyQt6`.
+- **Chạy từ mã nguồn:** Python 3.10+, `PyQt6>=6.4` và tùy chọn `dbus-python>=1.3` (hoặc `notify-send`).
 
 ## Bắt đầu nhanh
+
+### Dùng bản phát hành (Khuyến nghị)
+
+Tải gói phát hành từ trang [GitHub Releases](https://github.com/Kanvad/deskocrates/releases):
+
+- **Bản đầy đủ (`Deskocrates-<version>-linux-x86_64-full.tar.gz`):** Gồm `Deskocrates-x86_64.AppImage`, model `deskocrates.gguf` (đặt rời để OS `mmap` trực tiếp), `README.txt` và `SHA256SUMS.txt`.
+- **Bản gọn (`Deskocrates-x86_64.AppImage`):** Chỉ ~50 MB, dùng ngay chế độ `Offline Mạch` hoặc tự đặt thêm tệp `.gguf` của bạn.
+
+```bash
+tar -xzf Deskocrates-<version>-linux-x86_64-full.tar.gz
+cd Deskocrates-<version>-linux-x86_64
+sha256sum -c SHA256SUMS.txt
+chmod +x Deskocrates-x86_64.AppImage
+./Deskocrates-x86_64.AppImage
+```
 
 ### Chạy từ mã nguồn
 
@@ -31,21 +47,19 @@ cd deskocrates
 ./run.sh
 ```
 
-### Đóng gói AppImage gọn & Bản đầy đủ `.tar.gz`
+> **Lưu ý:** Chế độ `Offline Mạch` chạy được ngay sau khi clone. Repo không lưu sẵn tệp model `.gguf` hay binary `bin/llama-completion`, nên để dùng `AI Nội bộ (GGUF)` từ mã nguồn bạn cần tự chuẩn bị hai tệp này (xem [Hướng dẫn sử dụng & đóng gói](docs/usage.md)).
+
+## Phát triển & Kiểm thử
 
 ```bash
-# Đóng gói bản gọn AppImage + bản đầy đủ .tar.gz kèm model GGUF
-python3 packaging/appimage/build_appimage.py --bundle-tar --model-path training/deskocrates-q4_k_m.gguf
-
-# Nếu đã có AppImage sẵn và chỉ muốn đóng gói lại .tar.gz với model .gguf mới train:
-python3 packaging/appimage/build_appimage.py --bundle-only --model-path path/to/new-model.gguf
-```
-
-### Chạy kiểm thử
-
-```bash
+# Chạy unit test
 python3 -m unittest discover -s tests -v
+
+# Kiểm tra lint (giống CI)
+ruff check .
 ```
+
+Nếu cần tự build lại bản `.AppImage`, đóng gói `.tar.gz` kèm model mới, hoặc fine-tune giọng điệu riêng, xem chi tiết trong [docs/usage.md](docs/usage.md) và [docs/colab_training_guide.md](docs/colab_training_guide.md).
 
 ## Cấu trúc dự án
 
@@ -58,13 +72,13 @@ deskocrates/
 ├── ui/             # Cửa sổ PyQt6, cài đặt Rolling Pool, KDE System Tray & thông báo D-Bus
 ├── packaging/      # Bộ đóng gói AppImage độc lập và bản phát hành đầy đủ .tar.gz
 ├── training/       # Bộ Style Retraining Kit (chuẩn hóa, kiểm định dữ liệu & Colab Notebook)
-├── docs/           # Tài liệu kiến trúc, hướng dẫn sử dụng và hướng dẫn fine-tune
+├── docs/           # Tài liệu kiến trúc, hướng dẫn sử dụng, đóng gói và fine-tune
 └── tests/          # Unit test
 ```
 
 ## Tài liệu chi tiết
 
-- [Hướng dẫn sử dụng & cài đặt KDE](docs/usage.md)
+- [Hướng dẫn sử dụng, cài đặt KDE & đóng gói](docs/usage.md)
 - [Kiến trúc hệ thống](docs/architecture.md)
 - [Tiêu chuẩn chọn & lọc dữ liệu huấn luyện](docs/dataset_guide.md)
 - [Hướng dẫn fine-tune model mới trên Google Colab](docs/colab_training_guide.md)
