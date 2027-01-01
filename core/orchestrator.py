@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import threading
 from typing import Callable
 
 from core.arc_engine import ArcEngine
@@ -53,13 +54,20 @@ class QuoteOrchestrator:
         provider: QuoteProvider,
         context: ContextSnapshot,
         max_attempts: int = 2,
+        cancel_event: threading.Event | None = None,
     ) -> tuple[QuoteResult | None, str | None]:
         retry_hint: str | None = None
         last_error: str | None = None
 
         for _ in range(max_attempts):
+            if cancel_event is not None and cancel_event.is_set():
+                return None, "cancelled"
             try:
-                candidate = provider.generate(context, retry_hint=retry_hint)
+                candidate = provider.generate(
+                    context,
+                    retry_hint=retry_hint,
+                    cancel_event=cancel_event,
+                )
             except ProviderError as exc:
                 return None, str(exc)
             except Exception as exc:  # noqa: BLE001
@@ -85,6 +93,7 @@ class QuoteOrchestrator:
         self,
         config: AppConfig | None = None,
         now: datetime | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
         cfg = config or self.storage.load_config()
         ts = now or datetime.now()
@@ -96,7 +105,11 @@ class QuoteOrchestrator:
         if cfg.source_mode != "offline" and self.ai_provider_factory is not None:
             ai_provider = self.ai_provider_factory(cfg)
             if ai_provider is not None:
-                result, fallback_reason = self._try_ai_provider(ai_provider, context)
+                result, fallback_reason = self._try_ai_provider(
+                    ai_provider,
+                    context,
+                    cancel_event=cancel_event,
+                )
             else:
                 fallback_reason = f"provider_unavailable({cfg.source_mode})"
 
@@ -111,6 +124,7 @@ class QuoteOrchestrator:
         self,
         config: AppConfig | None = None,
         now: datetime | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult | None:
         """Pre-generate and validate one AI quote in the background without saving to DB.
 
@@ -120,6 +134,8 @@ class QuoteOrchestrator:
         cfg = config or self.storage.load_config()
         if cfg.source_mode == "offline" or self.ai_provider_factory is None:
             return None
+        if cancel_event is not None and cancel_event.is_set():
+            return None
 
         ai_provider = self.ai_provider_factory(cfg)
         if ai_provider is None:
@@ -127,7 +143,11 @@ class QuoteOrchestrator:
 
         ts = now or datetime.now()
         context = self.build_current_context(ts)
-        candidate, _ = self._try_ai_provider(ai_provider, context)
+        candidate, _ = self._try_ai_provider(
+            ai_provider,
+            context,
+            cancel_event=cancel_event,
+        )
         return candidate
 
     def commit_prefetched_quote(

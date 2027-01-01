@@ -6,6 +6,8 @@ import hashlib
 import os
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 from core.models import ContextSnapshot, QuoteResult
@@ -260,12 +262,35 @@ class LlamaCppProvider(QuoteProvider):
         cmd.extend(["-p", prompt])
         return cmd
 
+    @staticmethod
+    def _terminate_process(proc: subprocess.Popen[str], grace_seconds: float = 1.5) -> None:
+        if proc.poll() is not None:
+            return
+        try:
+            proc.terminate()
+        except OSError:
+            return
+        deadline = time.monotonic() + grace_seconds
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                return
+            time.sleep(0.05)
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=1.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
     def _run_once(
         self,
         binary: Path,
         model: Path,
         prompt: str,
         cache_path: Path | None,
+        cancel_event: threading.Event | None = None,
     ) -> subprocess.CompletedProcess[str]:
         cmd = self.build_command(binary=binary, model=model, prompt=prompt, cache_path=cache_path)
         env = os.environ.copy()
@@ -274,16 +299,53 @@ class LlamaCppProvider(QuoteProvider):
         existing_ld = env.get("LD_LIBRARY_PATH", "")
         env["LD_LIBRARY_PATH"] = f"{bin_dir}:{existing_ld}" if existing_ld else bin_dir
 
-        return subprocess.run(
+        if cancel_event is not None and cancel_event.is_set():
+            raise ProviderError("llama_cancelled")
+
+        proc = subprocess.Popen(
             cmd,
-            check=False,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=self.timeout_seconds,
             env=env,
         )
+
+        deadline = time.monotonic() + self.timeout_seconds
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    self._terminate_process(proc)
+                    try:
+                        proc.communicate(timeout=0.5)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    raise ProviderError("llama_cancelled")
+
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._terminate_process(proc)
+                    try:
+                        proc.communicate(timeout=0.5)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    raise subprocess.TimeoutExpired(cmd=cmd, timeout=self.timeout_seconds)
+
+                try:
+                    stdout, stderr = proc.communicate(timeout=min(0.2, remaining))
+                    return subprocess.CompletedProcess(
+                        args=cmd,
+                        returncode=proc.returncode,
+                        stdout=stdout or "",
+                        stderr=stderr or "",
+                    )
+                except subprocess.TimeoutExpired:
+                    continue
+        except Exception:
+            if proc.poll() is None:
+                self._terminate_process(proc)
+            raise
 
     @staticmethod
     def _extract_output_text(stdout: str) -> str:
@@ -296,7 +358,11 @@ class LlamaCppProvider(QuoteProvider):
         self,
         context: ContextSnapshot,
         retry_hint: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ProviderError("llama_cancelled")
+
         binary = resolve_llama_binary(self.configured_binary_path)
         if binary is None:
             raise ProviderError("llama_binary_missing: không tìm thấy bin/llama-completion")
@@ -311,14 +377,31 @@ class LlamaCppProvider(QuoteProvider):
         )
 
         try:
-            proc = self._run_once(binary=binary, model=model, prompt=prompt, cache_path=cache_path)
-            if proc.returncode != 0 and cache_path is not None and cache_path.exists():
+            proc = self._run_once(
+                binary=binary,
+                model=model,
+                prompt=prompt,
+                cache_path=cache_path,
+                cancel_event=cancel_event,
+            )
+            if (
+                proc.returncode != 0
+                and cache_path is not None
+                and cache_path.exists()
+                and not (cancel_event is not None and cancel_event.is_set())
+            ):
                 # Recover cleanly if a cached KV session became incompatible or corrupted
                 try:
                     cache_path.unlink()
                 except OSError:
                     pass
-                proc = self._run_once(binary=binary, model=model, prompt=prompt, cache_path=None)
+                proc = self._run_once(
+                    binary=binary,
+                    model=model,
+                    prompt=prompt,
+                    cache_path=None,
+                    cancel_event=cancel_event,
+                )
         except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"llama_timeout: quá {int(self.timeout_seconds)}s") from exc
         except OSError as exc:

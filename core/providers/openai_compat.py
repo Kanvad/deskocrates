@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 
@@ -34,7 +35,9 @@ class OpenAICompatibleProvider(QuoteProvider):
         self,
         context: ContextSnapshot,
         retry_hint: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
+        del cancel_event
         if not self.api_key:
             raise ProviderError("missing_api_key")
         if not self.base_url or not self.model:

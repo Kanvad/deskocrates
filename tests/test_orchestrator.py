@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -26,8 +27,9 @@ class _StubProvider(QuoteProvider):
         self,
         context: ContextSnapshot,
         retry_hint: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
-        del retry_hint
+        del retry_hint, cancel_event
         self.calls += 1
         item = self.responses.pop(0)
         if isinstance(item, Exception):

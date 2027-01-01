@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 
@@ -57,7 +58,9 @@ class OllamaProvider(QuoteProvider):
         self,
         context: ContextSnapshot,
         retry_hint: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
+        del cancel_event
         url = f"{self.base_url}/api/chat"
         payload = self.build_payload(context, retry_hint=retry_hint)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

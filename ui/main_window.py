@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
+import threading
 
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QCloseEvent
@@ -52,13 +53,23 @@ class _QuoteWorker(QThread):
         super().__init__(parent)
         self._orchestrator = orchestrator
         self._config = AppConfig.from_dict(config.to_dict())
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
-            quote = self._orchestrator.generate_next(config=self._config, now=datetime.now())
-            self.finished_quote.emit(quote)
+            quote = self._orchestrator.generate_next(
+                config=self._config,
+                now=datetime.now(),
+                cancel_event=self._cancel_event,
+            )
+            if not self._cancel_event.is_set():
+                self.finished_quote.emit(quote)
         except Exception as exc:  # noqa: BLE001
-            self.failed_quote.emit(str(exc))
+            if not self._cancel_event.is_set():
+                self.failed_quote.emit(str(exc))
 
 
 class _PrefetchWorker(QThread):
@@ -76,16 +87,22 @@ class _PrefetchWorker(QThread):
         self._config = AppConfig.from_dict(config.to_dict())
         self.source_mode = self._config.source_mode
         self.time_slot = time_slot
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
             candidate = self._orchestrator.prefetch_ai_candidate(
                 config=self._config,
                 now=datetime.now(),
+                cancel_event=self._cancel_event,
             )
         except Exception:  # noqa: BLE001
             candidate = None
-        self.finished_prefetch.emit(candidate, self.source_mode, self.time_slot)
+        if not self._cancel_event.is_set():
+            self.finished_prefetch.emit(candidate, self.source_mode, self.time_slot)
 
 
 class MainWindow(QMainWindow):
@@ -132,6 +149,9 @@ class MainWindow(QMainWindow):
         self._tick_timer.start()
 
         self._refresh_header_and_controls()
+        app_instance = QApplication.instance()
+        if app_instance is not None:
+            app_instance.aboutToQuit.connect(self._shutdown_workers)
         QTimer.singleShot(1500, self._maybe_start_prefetch)
 
     def _build_ui(self) -> None:
@@ -611,8 +631,19 @@ class MainWindow(QMainWindow):
             self.activateWindow()
             self._refresh_header_and_controls()
 
-    def quit_application(self) -> None:
+    def _shutdown_workers(self) -> None:
         self._quitting = True
+        if hasattr(self, "_tick_timer"):
+            self._tick_timer.stop()
+        for worker in (self._worker, self._prefetch_worker):
+            if worker is not None and worker.isRunning():
+                worker.cancel()
+        for worker in (self._worker, self._prefetch_worker):
+            if worker is not None and worker.isRunning():
+                worker.wait(5000)
+
+    def quit_application(self) -> None:
+        self._shutdown_workers()
         if self.tray is not None:
             self.tray.hide()
         QApplication.quit()

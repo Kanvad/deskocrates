@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import threading
 
 from core.models import ContextSnapshot, QuoteResult
 
@@ -88,5 +89,6 @@ class QuoteProvider(ABC):
         self,
         context: ContextSnapshot,
         retry_hint: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
         """Generate a single QuoteResult for the given ContextSnapshot."""
