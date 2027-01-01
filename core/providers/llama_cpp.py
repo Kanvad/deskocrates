@@ -173,6 +173,25 @@ def resolve_gguf_model_path(configured_path: str = "") -> Path | None:
     return None
 
 
+def compute_model_fingerprint(model_path: Path) -> str:
+    """Compute a fast, stable fingerprint for a GGUF file (path + size + mtime)."""
+    resolved = model_path.resolve()
+    stat = resolved.stat()
+    raw = f"{resolved}:{stat.st_size}:{int(stat.st_mtime)}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def resolve_active_model_fingerprint(configured_path: str = "") -> str | None:
+    """Resolve the active GGUF file and return its fingerprint, or None if missing."""
+    model = resolve_gguf_model_path(configured_path)
+    if model is None:
+        return None
+    try:
+        return compute_model_fingerprint(model)
+    except OSError:
+        return None
+
+
 def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
     """Return a fast tmpfs path in XDG_RUNTIME_DIR if sufficient RAM tmpfs is free."""
     runtime_root = os.environ.get("XDG_RUNTIME_DIR", "").strip()
@@ -186,12 +205,11 @@ def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
         if usage.free < MIN_TMPFS_FREE_BYTES:
             return None
         cache_dir.mkdir(parents=True, exist_ok=True)
+        model_fp = compute_model_fingerprint(model_path)
     except OSError:
         return None
 
-    stat = model_path.stat()
-    fingerprint = f"{model_path}:{stat.st_size}:{int(stat.st_mtime)}:{ctx_size}"
-    digest = hashlib.sha1(fingerprint.encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha1(f"{model_fp}:{ctx_size}".encode("utf-8")).hexdigest()[:12]
     target = cache_dir / f"kv-{digest}.cache"
     # Clean up stale KV caches from previous models/ctx sizes to avoid leaking tmpfs RAM
     for old_cache in cache_dir.glob("kv-*.cache"):

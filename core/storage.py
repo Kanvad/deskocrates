@@ -8,10 +8,11 @@ import os
 import shutil
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterator
 
+from core.context import TIME_SLOTS
 from core.models import AppConfig, ArcState, QuoteResult
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,21 @@ class Storage:
                     last_used_at TEXT NOT NULL,
                     use_count INTEGER NOT NULL DEFAULT 1
                 );
+
+                CREATE TABLE IF NOT EXISTS quote_pool (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    time_slot TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    notification_title TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    model_fingerprint TEXT NOT NULL,
+                    arc_title TEXT,
+                    created_at TEXT NOT NULL,
+                    consumed_at TEXT
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_quote_pool_slot_consumed
+                    ON quote_pool(time_slot, consumed_at, id);
                 """
             )
 
@@ -277,3 +293,157 @@ class Storage:
             str(row["arc_id"]): (str(row["last_used_at"]), int(row["use_count"]))
             for row in rows
         }
+
+    # --- Rolling Quote Pool ---
+
+    def add_pool_quote(self, quote: QuoteResult, model_fingerprint: str) -> int:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO quote_pool (
+                    time_slot, text, notification_title, source,
+                    model_fingerprint, arc_title, created_at, consumed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+                """,
+                (
+                    quote.time_slot,
+                    quote.text,
+                    quote.notification_title,
+                    quote.source,
+                    model_fingerprint,
+                    quote.arc_title,
+                    quote.created_at,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def pop_pool_quote(
+        self,
+        time_slot: str,
+        model_fingerprint: str,
+        now: datetime,
+        max_age_days: int = 7,
+    ) -> QuoteResult | None:
+        cutoff = (now - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+        consumed_ts = now.isoformat(timespec="seconds")
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, time_slot, text, notification_title, source, arc_title
+                FROM quote_pool
+                WHERE time_slot = ?
+                  AND model_fingerprint = ?
+                  AND consumed_at IS NULL
+                  AND created_at >= ?
+                ORDER BY id ASC
+                LIMIT 1
+                """,
+                (time_slot, model_fingerprint, cutoff),
+            ).fetchone()
+            if row is None:
+                return None
+            conn.execute(
+                "UPDATE quote_pool SET consumed_at = ? WHERE id = ?",
+                (consumed_ts, int(row["id"])),
+            )
+        return QuoteResult(
+            text=str(row["text"]),
+            time_slot=str(row["time_slot"]),
+            notification_title=str(row["notification_title"]),
+            source=str(row["source"]),
+            created_at=consumed_ts,
+            arc_title=row["arc_title"],
+        )
+
+    def get_pool_counts(
+        self,
+        model_fingerprint: str | None = None,
+        now: datetime | None = None,
+        max_age_days: int = 7,
+    ) -> dict[str, int]:
+        counts = {slot: 0 for slot in TIME_SLOTS}
+        clauses = ["consumed_at IS NULL"]
+        params: list[object] = []
+        if model_fingerprint is not None:
+            clauses.append("model_fingerprint = ?")
+            params.append(model_fingerprint)
+        if now is not None:
+            cutoff = (now - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+            clauses.append("created_at >= ?")
+            params.append(cutoff)
+        query = (
+            "SELECT time_slot, COUNT(*) AS cnt FROM quote_pool WHERE "
+            + " AND ".join(clauses)
+            + " GROUP BY time_slot"
+        )
+        with self._connect() as conn:
+            rows = conn.execute(query, tuple(params)).fetchall()
+        for row in rows:
+            slot = str(row["time_slot"])
+            if slot in counts:
+                counts[slot] = int(row["cnt"])
+        return counts
+
+    def get_pool_texts(
+        self,
+        time_slot: str | None = None,
+        model_fingerprint: str | None = None,
+        limit: int = 50,
+    ) -> list[str]:
+        clauses = ["consumed_at IS NULL"]
+        params: list[object] = []
+        if time_slot is not None:
+            clauses.append("time_slot = ?")
+            params.append(time_slot)
+        if model_fingerprint is not None:
+            clauses.append("model_fingerprint = ?")
+            params.append(model_fingerprint)
+        params.append(max(1, int(limit)))
+        query = (
+            "SELECT text FROM quote_pool WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY id DESC LIMIT ?"
+        )
+        with self._connect() as conn:
+            rows = conn.execute(query, tuple(params)).fetchall()
+        return [str(row["text"]) for row in rows]
+
+    def prune_pool(
+        self,
+        active_fingerprint: str | None,
+        now: datetime,
+        max_age_days: int = 7,
+    ) -> int:
+        cutoff = (now - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            if active_fingerprint is not None:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM quote_pool
+                    WHERE consumed_at IS NOT NULL
+                       OR created_at < ?
+                       OR model_fingerprint != ?
+                    """,
+                    (cutoff, active_fingerprint),
+                )
+            else:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM quote_pool
+                    WHERE consumed_at IS NOT NULL
+                       OR created_at < ?
+                    """,
+                    (cutoff,),
+                )
+            return int(cursor.rowcount)
+
+    def clear_pool(self, time_slot: str | None = None) -> int:
+        with self._connect() as conn:
+            if time_slot is not None:
+                cursor = conn.execute(
+                    "DELETE FROM quote_pool WHERE time_slot = ?",
+                    (time_slot,),
+                )
+            else:
+                cursor = conn.execute("DELETE FROM quote_pool")
+            return int(cursor.rowcount)
