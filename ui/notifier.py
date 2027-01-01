@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import html
+import logging
 import os
 import shutil
 import subprocess
 
 from core.models import AppConfig, QuoteResult
+
+logger = logging.getLogger(__name__)
 
 APP_DISPLAY_NAME = "Deskocrates"
 
@@ -48,7 +51,8 @@ def _send_via_python_dbus(
             dbus.Int32(timeout_ms),
         )
         return True, None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - any D-Bus failure falls back to notify-send
+        logger.debug("D-Bus notification failed: %s", exc)
         return False, f"dbus: {exc}"
 
 

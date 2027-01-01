@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from datetime import datetime, timedelta
 
@@ -10,6 +11,8 @@ from PyQt6.QtWidgets import QWidget
 
 from core.models import AppConfig
 from core.orchestrator import QuoteOrchestrator
+
+logger = logging.getLogger(__name__)
 
 
 def compute_next_slot_boundary(now: datetime) -> datetime:
@@ -86,7 +89,8 @@ class PoolRefillWorker(QThread):
                 )
                 total_added = added
                 error_msg = err or ""
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - thread boundary: report via signal
+            logger.exception("Pool refill worker crashed")
             error_msg = str(exc)
 
         if not self._cancel_event.is_set():

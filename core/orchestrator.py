@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from datetime import datetime
 from typing import Callable, Sequence
@@ -14,6 +15,8 @@ from core.providers.llama_cpp import resolve_active_model_fingerprint
 from core.providers.offline_arc import OfflineArcProvider
 from core.quality_gate import QualityGate
 from core.storage import Storage
+
+logger = logging.getLogger(__name__)
 
 POOL_MAX_AGE_DAYS = 7
 
@@ -78,7 +81,8 @@ class QuoteOrchestrator:
                 )
             except ProviderError as exc:
                 return None, str(exc)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001 - unknown provider failure must not crash the app
+                logger.exception("Provider %s failed unexpectedly", provider.name)
                 return None, f"{provider.name}: {exc}"
 
             verdict = self.quality_gate.check(
