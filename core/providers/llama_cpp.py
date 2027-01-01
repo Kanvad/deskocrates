@@ -187,7 +187,15 @@ def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
     stat = model_path.stat()
     fingerprint = f"{model_path}:{stat.st_size}:{int(stat.st_mtime)}:{ctx_size}"
     digest = hashlib.sha1(fingerprint.encode("utf-8")).hexdigest()[:12]
-    return cache_dir / f"kv-{digest}.cache"
+    target = cache_dir / f"kv-{digest}.cache"
+    # Clean up stale KV caches from previous models/ctx sizes to avoid leaking tmpfs RAM
+    for old_cache in cache_dir.glob("kv-*.cache"):
+        if old_cache != target:
+            try:
+                old_cache.unlink()
+            except OSError:
+                pass
+    return target
 
 
 class LlamaCppProvider(QuoteProvider):
@@ -200,8 +208,8 @@ class LlamaCppProvider(QuoteProvider):
         model_path: str = "",
         binary_path: str | Path | None = None,
         threads: int = 0,
-        ctx_size: int = 256,
-        n_predict: int = 60,
+        ctx_size: int = 512,
+        n_predict: int = 80,
         timeout_seconds: float = 75.0,
         use_prompt_cache: bool = True,
     ) -> None:
@@ -256,6 +264,8 @@ class LlamaCppProvider(QuoteProvider):
             "0.9",
             "--repeat-penalty",
             "1.15",
+            "-r",
+            "\n",
         ]
         if cache_path is not None:
             cmd.extend(["--prompt-cache", str(cache_path)])

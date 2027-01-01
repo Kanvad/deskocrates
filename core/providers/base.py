@@ -53,28 +53,29 @@ def build_compact_merged_prompt(
     retry_hint: str | None = None,
     max_recent: int = 1,
 ) -> str:
-    """Build a prefix-cache-friendly single-turn prompt for embedded CPU inference.
+    """Build a prefix-cache-friendly single-turn prompt aligned with training labels.
 
     Static instructions and time-slot voice come first so llama.cpp's --prompt-cache
     can reuse ~80% of KV cache tokens across consecutive runs in the same time slot,
-    while keeping total prompt length ~50% shorter than the full chat prompt.
+    while preserving the exact field labels seen during fine-tuning.
     """
     lines = [
-        COMPACT_SYSTEM_PROMPT,
+        SYSTEM_PROMPT,
         f"Khung giờ: {context.voice.label} ({context.time_slot}).",
-        f"Giọng điệu: {context.voice.style_instructions}",
+        f"Giọng điệu bắt buộc: {context.voice.style_instructions}",
         f"Ngày: {context.day_of_week_vi}.",
     ]
     recent = [q.strip() for q in context.recent_quotes[: max(0, max_recent)] if q.strip()]
     if recent:
+        lines.append("Các câu gần nhất (mới nhất ở cuối):")
         for item in reversed(recent):
-            lines.append(f"Câu trước: {item}")
-        lines.append("Viết câu tiếp theo nối ý tự nhiên, không lặp từ ngữ cũ.")
+            lines.append(f"- {item}")
+        lines.append("Hãy viết câu tiếp theo nối mạch tự nhiên với dòng suy nghĩ trên, không lặp lại từ ngữ.")
     else:
-        lines.append("Mở một suy nghĩ mới đúng giọng khung giờ này.")
+        lines.append("Hãy mở một suy nghĩ mới đúng giọng khung giờ này.")
 
     if retry_hint:
-        lines.append(f"Lưu ý: {retry_hint}.")
+        lines.append(f"Lưu ý sửa lỗi lần trước: {retry_hint}.")
     return "\n".join(lines)
 
 

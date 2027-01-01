@@ -50,7 +50,7 @@ class OllamaProvider(QuoteProvider):
                 "top_p": 0.9,
                 "repeat_penalty": 1.15,
                 "num_ctx": 512,
-                "num_predict": 72,
+                "num_predict": 80,
                 "stop": ["\n"],
             },
         }

@@ -55,7 +55,7 @@ class TestOrchestrator(unittest.TestCase):
         options = payload["options"]
         self.assertIsInstance(options, dict)
         self.assertEqual(options["num_ctx"], 512)
-        self.assertEqual(options["num_predict"], 72)
+        self.assertEqual(options["num_predict"], 80)
         self.assertEqual(options["stop"], ["\n"])
 
     def test_hybrid_retries_cliche_then_accepts_good_quote(self) -> None:
