@@ -46,7 +46,7 @@ def detect_physical_cpu_cores() -> tuple[int, int]:
 def default_cpu_threads() -> int:
     """Return default thread count leaving one logical thread free for OS/UI."""
     _, logical = detect_physical_cpu_cores()
-    return max(1, min(logical - 1, 8))
+    return max(1, logical - 1)
 
 
 def resolve_llama_binary(explicit_path: str | Path | None = None) -> Path | None:
