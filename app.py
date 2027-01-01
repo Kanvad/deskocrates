@@ -132,8 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     from PyQt6.QtCore import QSocketNotifier
     from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
-    from ui.main_window import MainWindow
     from ui.icons import build_app_icon
+    from ui.main_window import MainWindow
     from ui.tray import TrayController
 
     app = QApplication(sys.argv)
