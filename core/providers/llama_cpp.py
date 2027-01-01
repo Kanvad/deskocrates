@@ -174,10 +174,10 @@ def resolve_gguf_model_path(configured_path: str = "") -> Path | None:
 
 
 def compute_model_fingerprint(model_path: Path) -> str:
-    """Compute a fast, stable fingerprint for a GGUF file (path + size + mtime)."""
+    """Compute a fast, stable fingerprint for a GGUF file (file name + size + mtime, path-independent)."""
     resolved = model_path.resolve()
     stat = resolved.stat()
-    raw = f"{resolved}:{stat.st_size}:{int(stat.st_mtime)}"
+    raw = f"{resolved.name}:{stat.st_size}:{int(stat.st_mtime)}"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 

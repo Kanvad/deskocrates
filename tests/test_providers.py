@@ -127,3 +127,29 @@ class TestLlamaCppLifecycle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestModelFingerprint(unittest.TestCase):
+    def test_fingerprint_ignores_directory_but_tracks_name_size_mtime(self) -> None:
+        from core.providers.llama_cpp import compute_model_fingerprint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "a"
+            b = Path(tmp) / "b"
+            a.mkdir()
+            b.mkdir()
+            f1 = a / "m.gguf"
+            f2 = b / "m.gguf"
+            f1.write_bytes(b"x" * 10)
+            f2.write_bytes(b"x" * 10)
+            os.utime(f1, (1000, 1000))
+            os.utime(f2, (1000, 1000))
+            self.assertEqual(compute_model_fingerprint(f1), compute_model_fingerprint(f2))
+
+            os.utime(f2, (2000, 2000))
+            self.assertNotEqual(compute_model_fingerprint(f1), compute_model_fingerprint(f2))
+
+            f3 = a / "other.gguf"
+            f3.write_bytes(b"x" * 10)
+            os.utime(f3, (1000, 1000))
+            self.assertNotEqual(compute_model_fingerprint(f1), compute_model_fingerprint(f3))
