@@ -187,14 +187,35 @@ class Storage:
         self,
         limit: int = 30,
         favorites_only: bool = False,
+        search_query: str = "",
+        time_slot: str | None = None,
     ) -> list[QuoteResult]:
-        query = (
-            "SELECT * FROM quotes_history "
-            + ("WHERE is_favorite = 1 " if favorites_only else "")
-            + "ORDER BY id DESC LIMIT ?"
-        )
+        clauses: list[str] = []
+        params: list[object] = []
+
+        if favorites_only:
+            clauses.append("is_favorite = 1")
+        if time_slot:
+            clauses.append("time_slot = ?")
+            params.append(time_slot)
+        cleaned_query = search_query.strip()
+        if cleaned_query:
+            escaped = (
+                cleaned_query.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            pattern = f"%{escaped}%"
+            clauses.append(
+                "(text LIKE ? ESCAPE '\\' OR COALESCE(arc_title, '') LIKE ? ESCAPE '\\')"
+            )
+            params.extend((pattern, pattern))
+
+        where_sql = f"WHERE {' AND '.join(clauses)} " if clauses else ""
+        query = f"SELECT * FROM quotes_history {where_sql}ORDER BY id DESC LIMIT ?"
+        params.append(limit)
         with self._connect() as conn:
-            rows = conn.execute(query, (limit,)).fetchall()
+            rows = conn.execute(query, tuple(params)).fetchall()
         return [
             QuoteResult(
                 record_id=int(row["id"]),
@@ -211,6 +232,13 @@ class Storage:
             )
             for row in rows
         ]
+
+    def get_favorites_count(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM quotes_history WHERE is_favorite = 1"
+            ).fetchone()
+        return int(row["cnt"]) if row is not None else 0
 
     def toggle_favorite(self, record_id: int) -> bool:
         with self._connect() as conn:
