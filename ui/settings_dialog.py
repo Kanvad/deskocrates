@@ -30,8 +30,6 @@ from PyQt6.QtWidgets import (
 from core.context import TIME_SLOTS
 from core.models import AppConfig
 from core.providers.llama_cpp import (
-    default_cpu_threads,
-    detect_physical_cpu_cores,
     resolve_gguf_model_path,
     resolve_llama_binary,
 )
@@ -329,12 +327,10 @@ class SettingsDialog(QDialog):
         self.pool_battery_spin.setValue(self._config.pool_min_battery_pct)
         adv_form.addRow("Ngưỡng pin laptop tự nạp:", self.pool_battery_spin)
 
-        _, logical_cores = detect_physical_cpu_cores()
-        auto_threads = default_cpu_threads()
         self.gguf_threads_spin = QSpinBox()
         self.gguf_threads_spin.setRange(0, 64)
         self.gguf_threads_spin.setSpecialValueText(
-            f"Tự động ({auto_threads}/{logical_cores} luồng)"
+            "Tự động"
         )
         self.gguf_threads_spin.setValue(self._config.gguf_threads)
         adv_form.addRow("Số luồng CPU GGUF:", self.gguf_threads_spin)
