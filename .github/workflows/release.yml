@@ -1,0 +1,68 @@
+name: Release AppImage
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify tag matches pyproject.toml version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "Tag version: ${TAG_VERSION}"
+          echo "pyproject.toml version: ${PKG_VERSION}"
+          if [[ "${TAG_VERSION}" != "${PKG_VERSION}" ]]; then
+            echo "Error: git tag (${GITHUB_REF_NAME}) does not match pyproject.toml version (${PKG_VERSION})." >&2
+            exit 1
+          fi
+
+      - name: Install dev tools
+        run: python -m pip install --upgrade pip ruff
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  build-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build portable AppImage builder image (Ubuntu 22.04 / glibc 2.35)
+        run: docker build -f packaging/appimage/Dockerfile.build -t deskocrates-appimage-builder .
+
+      - name: Build AppImage inside container
+        run: docker run --rm -v "${PWD}":/src -w /src deskocrates-appimage-builder
+
+      - name: Verify AppImage and SHA-256 checksum
+        run: |
+          ls -lh dist/
+          cd dist
+          sha256sum -c Deskocrates-x86_64.AppImage.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/Deskocrates-x86_64.AppImage
+            dist/Deskocrates-x86_64.AppImage.sha256
