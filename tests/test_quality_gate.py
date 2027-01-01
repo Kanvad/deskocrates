@@ -47,6 +47,45 @@ class TestQualityGate(unittest.TestCase):
             "Mở nhiều tab chỉ để chứng minh mình rất bận với chính mình.",
         )
 
+    def test_clean_quote_skips_preamble_lines(self) -> None:
+        raw = (
+            "Dưới đây là một câu triết lý dành cho bạn:\n"
+            "Chiều xuống là lúc não tự động chuyển sang chế độ tiết kiệm điện."
+        )
+        self.assertEqual(
+            clean_quote_text(raw),
+            "Chiều xuống là lúc não tự động chuyển sang chế độ tiết kiệm điện.",
+        )
+
+    def test_rejects_incomplete_sentence(self) -> None:
+        verdict = self.gate.check("Buổi sáng uống cà phê xong mới nhớ ra chưa mở máy tính để làm")
+        self.assertFalse(verdict.passed)
+        self.assertIn("incomplete_sentence", verdict.reasons)
+
+    def test_rejects_english_and_foreign_scripts(self) -> None:
+        eng = self.gate.check("Sometimes doing nothing is the smartest move you can make today.")
+        self.assertFalse(eng.passed)
+        self.assertIn("not_vietnamese", eng.reasons)
+
+        cjk = self.gate.check("Buổi sáng tỉnh dậy nhìn thấy chữ 你好 trên màn hình thật kỳ lạ.")
+        self.assertFalse(cjk.passed)
+        self.assertIn("foreign_script", cjk.reasons)
+
+    def test_rejects_repeated_word_run(self) -> None:
+        verdict = self.gate.check(
+            "Buổi chiều buồn ngủ quá quá quá đến mức nhìn con trỏ cũng thấy êm."
+        )
+        self.assertFalse(verdict.passed)
+        self.assertIn("repeated_words", verdict.reasons)
+
+    def test_rejects_extended_emoji_blocks(self) -> None:
+        for ch in ("\u2b50", "\u231a", "\U0001f004", "\u200d"):
+            verdict = self.gate.check(
+                f"Chiều muộn rồi vẫn ngồi đếm từng phút trôi qua thật chậm {ch}."
+            )
+            self.assertFalse(verdict.passed, f"Failed to reject {ch!r}")
+            self.assertIn("contains_emoji", verdict.reasons)
+
 
 if __name__ == "__main__":
     unittest.main()
