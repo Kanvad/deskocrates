@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
-import threading
 
 from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QCloseEvent
@@ -419,6 +419,10 @@ class MainWindow(QMainWindow):
         self._prefetched_quote = None
         self._prefetched_mode = ""
 
+    def _cancel_prefetch_worker(self) -> None:
+        if self._prefetch_worker is not None and self._prefetch_worker.isRunning():
+            self._prefetch_worker.cancel()
+
     def _has_valid_prefetch(self, now: datetime) -> bool:
         return (
             self._prefetched_quote is not None
@@ -520,6 +524,7 @@ class MainWindow(QMainWindow):
         self.config.source_mode = mode
         self.storage.save_config(self.config)
         self._config_generation += 1
+        self._cancel_prefetch_worker()
         self._invalidate_prefetch()
         self.status_label.setText(f"Đã chuyển nguồn sinh câu sang: {SOURCE_LABELS.get(mode, mode)}.")
 
@@ -550,6 +555,7 @@ class MainWindow(QMainWindow):
         if (
             self._prefetch_worker is not None
             and self._prefetch_worker.isRunning()
+            and self._prefetch_worker.config_generation == self._config_generation
             and self._prefetch_worker.source_mode == self.config.source_mode
             and self._prefetch_worker.time_slot == resolve_time_slot(now)
         ):
@@ -634,6 +640,7 @@ class MainWindow(QMainWindow):
                 self.source_combo.blockSignals(False)
             self.status_label.setText("Đã lưu cài đặt.")
             self._config_generation += 1
+            self._cancel_prefetch_worker()
             self._invalidate_prefetch()
             self._refresh_header_and_controls()
 

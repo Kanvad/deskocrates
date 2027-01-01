@@ -31,6 +31,7 @@ class TestStorageSecurity(unittest.TestCase):
             backup = cfg_path.with_name("config.json.corrupt.bak")
             self.assertTrue(backup.is_file())
             self.assertEqual(backup.read_text(encoding="utf-8"), "{broken json!!!")
+            self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
 
     def test_from_dict_isolates_invalid_field_types(self) -> None:
         cfg = AppConfig.from_dict(

@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
                 except OSError:
                     break
                 with conn:
+                    conn.settimeout(0.2)
                     try:
                         data = conn.recv(64)
                     except OSError:

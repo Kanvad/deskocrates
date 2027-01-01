@@ -51,7 +51,6 @@ class Storage:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA journal_mode=WAL")
             with conn:
                 yield conn
         finally:
@@ -59,6 +58,7 @@ class Storage:
 
     def _init_db(self) -> None:
         with self._connect() as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS quotes_history (
@@ -108,6 +108,7 @@ class Storage:
             backup_path = self.config_path.with_name(f"{self.config_path.name}.corrupt.bak")
             try:
                 shutil.copy2(self.config_path, backup_path)
+                os.chmod(backup_path, 0o600)
                 logger.warning(
                     "Corrupt JSON in %s (%s); backed up to %s and using defaults.",
                     self.config_path,
