@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import os
 import shutil
 import subprocess
 
@@ -68,6 +69,14 @@ def _send_via_notify_send(
         title,
         body,
     ]
+    env = os.environ.copy()
+    if "DESKOCRATES_HOST_LD_LIBRARY_PATH" in env:
+        host_ld = env["DESKOCRATES_HOST_LD_LIBRARY_PATH"]
+        if host_ld:
+            env["LD_LIBRARY_PATH"] = host_ld
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+
     try:
         proc = subprocess.run(
             cmd,
@@ -75,6 +84,7 @@ def _send_via_notify_send(
             capture_output=True,
             text=True,
             timeout=5,
+            env=env,
         )
         if proc.returncode == 0:
             return True, None

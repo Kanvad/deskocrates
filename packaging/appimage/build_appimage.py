@@ -10,6 +10,7 @@ so Linux can mmap() weights directly into RAM without FUSE/SquashFS decompressio
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -22,10 +23,12 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 PKG_DIR = Path(__file__).resolve().parent
+APPIMAGETOOL_VERSION = "1.9.0"
 APPIMAGETOOL_URL = (
-    "https://github.com/AppImage/appimagetool/releases/download/"
-    "continuous/appimagetool-x86_64.AppImage"
+    f"https://github.com/AppImage/appimagetool/releases/download/"
+    f"{APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
 )
+APPIMAGETOOL_SHA256 = "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
 
 # Low-level host glibc, loader, and GPU/display driver libraries excluded per AppImage spec
 EXCLUDED_LIB_PREFIXES: tuple[str, ...] = (
@@ -170,6 +173,14 @@ def collect_ldd_dependencies(elf_paths: list[Path]) -> dict[str, Path]:
     return resolved_libs
 
 
+def _verify_sha256(path: Path, expected_hex: str) -> bool:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest().lower() == expected_hex.lower()
+
+
 def locate_or_fetch_appimagetool(cache_dir: Path, explicit_tool: str = "") -> Path:
     if explicit_tool:
         p = Path(explicit_tool).expanduser().resolve()
@@ -182,10 +193,21 @@ def locate_or_fetch_appimagetool(cache_dir: Path, explicit_tool: str = "") -> Pa
         return Path(sys_tool).resolve()
 
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cached = cache_dir / "appimagetool-x86_64.AppImage"
+    cached = cache_dir / f"appimagetool-{APPIMAGETOOL_VERSION}-x86_64.AppImage"
+    if cached.is_file() and not _verify_sha256(cached, APPIMAGETOOL_SHA256):
+        print(f"[build_appimage] SHA-256 của bản cache {cached.name} không khớp, sẽ tải lại...")
+        cached.unlink(missing_ok=True)
+
     if not cached.is_file():
-        print(f"[build_appimage] Đang tải appimagetool từ {APPIMAGETOOL_URL} ...")
-        urllib.request.urlretrieve(APPIMAGETOOL_URL, cached)
+        print(f"[build_appimage] Đang tải appimagetool {APPIMAGETOOL_VERSION} từ {APPIMAGETOOL_URL} ...")
+        tmp = cached.with_suffix(".download")
+        urllib.request.urlretrieve(APPIMAGETOOL_URL, tmp)
+        if not _verify_sha256(tmp, APPIMAGETOOL_SHA256):
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Xác minh SHA-256 thất bại cho appimagetool {APPIMAGETOOL_VERSION}!"
+            )
+        tmp.replace(cached)
     cached.chmod(cached.stat().st_mode | stat.S_IEXEC)
     return cached
 
