@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 
-from PyQt6.QtCore import QModelIndex, QPointF, QRectF, QSize, Qt
+from PyQt6.QtCore import QModelIndex, QPointF, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import (
+    QColor,
     QFont,
     QFontMetrics,
     QPainter,
@@ -16,6 +17,7 @@ from PyQt6.QtGui import (
     QTextOption,
 )
 from PyQt6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -303,6 +305,106 @@ class QuoteLabel(QLabel):
         return QSize(180, self.heightForWidth(w))
 
 
+class HeroQuoteCard(QFrame):
+    """Rounded quote card with a crisp inset vertical accent bar (no QSS corner hook)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("HeroQuoteCard")
+        self._time_slot = "evening"
+
+    def set_time_slot(self, time_slot: str) -> None:
+        if self._time_slot != time_slot:
+            self._time_slot = time_slot
+            self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        accent = slot_accent(self._time_slot, self.palette())
+        # Crisp rounded pill bar inset from the left card border — avoids tapered border-radius hooks
+        bar_rect = QRectF(8.0, 14.0, 3.0, max(16.0, float(self.height()) - 28.0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(accent)
+        painter.drawRoundedRect(bar_rect, 1.5, 1.5)
+        painter.end()
+
+
+class CleanComboBox(QComboBox):
+    """ComboBox that replaces the clunky square drop-down box with a crisp vector chevron."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        tokens = derive_tokens(self.palette())
+        color = tokens.muted_text if self.isEnabled() else tokens.divider
+        pen = QPen(color, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        cx = float(self.width()) - 13.0
+        cy = float(self.height()) / 2.0 + 0.5
+        painter.drawLine(QPointF(cx - 4.0, cy - 2.0), QPointF(cx, cy + 2.0))
+        painter.drawLine(QPointF(cx, cy + 2.0), QPointF(cx + 4.0, cy - 2.0))
+        painter.end()
+
+
+class SmoothActivityBar(QWidget):
+    """Slim 4px indeterminate bar with a smooth sliding accent pill (replaces Breeze dashes)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(6)
+        self._phase = 0.0
+        self._running = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(24)
+        self._timer.timeout.connect(self._advance)
+
+    def set_running(self, running: bool) -> None:
+        self._running = running
+        if running:
+            if not self._timer.isActive():
+                self._timer.start()
+        else:
+            self._timer.stop()
+            self._phase = 0.0
+        self.update()
+
+    def _advance(self) -> None:
+        self._phase = (self._phase + 0.028) % 1.0
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        del event
+        if not self._running:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        tokens = derive_tokens(self.palette())
+        w = float(self.width())
+        h = 4.0
+        y = (float(self.height()) - h) / 2.0
+
+        # Track
+        painter.setPen(Qt.PenStyle.NoPen)
+        track = QColor(tokens.window_text)
+        track.setAlphaF(0.12 if tokens.is_dark else 0.10)
+        painter.setBrush(track)
+        painter.drawRoundedRect(QRectF(0.0, y, w, h), 2.0, 2.0)
+
+        if self._running and w > 20.0:
+            pill_w = max(44.0, w * 0.28)
+            travel = w + pill_w
+            x = self._phase * travel - pill_w
+            left = max(0.0, x)
+            right = min(w, x + pill_w)
+            if right > left:
+                painter.setBrush(tokens.accent)
+                painter.drawRoundedRect(QRectF(left, y, right - left, h), 2.0, 2.0)
+        painter.end()
+
+
 class EmptyStateWidget(QFrame):
     """Minimal centered empty state shown when history/filter/search yields no items."""
 
@@ -346,8 +448,9 @@ class SlotPoolBar(QWidget):
         self.slot = slot
 
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 2, 0, 2)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
+        self.setFixedHeight(20)
 
         self.dot = QLabel()
         self.dot.setFixedSize(8, 8)

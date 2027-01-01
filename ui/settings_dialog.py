@@ -8,7 +8,6 @@ from typing import Callable
 from PyQt6.QtCore import QTime, QTimer
 from PyQt6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -16,10 +15,11 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QMessageBox,
-    QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QTabWidget,
     QTimeEdit,
@@ -37,7 +37,7 @@ from core.providers.llama_cpp import (
 )
 from ui.autostart import is_autostart_enabled, set_autostart_enabled
 from ui.theme import SLOT_SHORT_LABELS
-from ui.widgets import SlotPoolBar
+from ui.widgets import CleanComboBox, SlotPoolBar, SmoothActivityBar
 
 SOURCE_OPTIONS: tuple[tuple[str, str, str], ...] = (
     (
@@ -107,6 +107,7 @@ class SettingsDialog(QDialog):
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(14, 14, 14, 14)
         root_layout.setSpacing(12)
+        root_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
 
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("SettingsTabs")
@@ -159,7 +160,8 @@ class SettingsDialog(QDialog):
         self.timeout_spin.setValue(max(2, self._config.notify_timeout_ms // 1000))
         schedule_form.addRow("Thời gian hiển thị popup:", self.timeout_spin)
 
-        self.urgency_combo = QComboBox()
+        self.urgency_combo = CleanComboBox()
+        self.urgency_combo.setObjectName("CompactCombo")
         for value, label in URGENCY_OPTIONS:
             self.urgency_combo.addItem(label, value)
         idx = self.urgency_combo.findData(self._config.notify_urgency)
@@ -219,12 +221,14 @@ class SettingsDialog(QDialog):
 
         # --- Source & Status ---
         source_box = QGroupBox("Nguồn sinh câu (100% offline)")
+        source_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         source_layout = QVBoxLayout(source_box)
         source_layout.setSpacing(8)
 
         source_form = QFormLayout()
         source_form.setSpacing(8)
-        self.source_combo = QComboBox()
+        self.source_combo = CleanComboBox()
+        self.source_combo.setObjectName("CompactCombo")
         for value, label, _desc in SOURCE_OPTIONS:
             self.source_combo.addItem(label, value)
         src_idx = self.source_combo.findData(self._config.source_mode)
@@ -265,7 +269,9 @@ class SettingsDialog(QDialog):
 
         # --- Rolling Pool Bars ---
         pool_box = QGroupBox("Kho câu dự trữ (tự dọn sau 7 ngày)")
+        pool_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         pool_layout = QVBoxLayout(pool_box)
+        pool_layout.setContentsMargins(10, 10, 10, 10)
         pool_layout.setSpacing(6)
 
         self.pool_bars: dict[str, SlotPoolBar] = {}
@@ -274,22 +280,25 @@ class SettingsDialog(QDialog):
             self.pool_bars[slot] = bar
             pool_layout.addWidget(bar)
 
-        btn_row = QHBoxLayout()
+        btn_row_widget = QWidget(pool_box)
+        btn_row_widget.setMinimumHeight(34)
+        btn_row = QHBoxLayout(btn_row_widget)
         btn_row.setSpacing(8)
+        btn_row.setContentsMargins(0, 0, 0, 0)
         self.refill_now_btn = QPushButton("Nạp kho câu AI ngay")
+        self.refill_now_btn.setFixedHeight(32)
         self.refill_now_btn.clicked.connect(self._handle_refill_now)
         self.clear_pool_btn = QPushButton("Xóa kho câu chờ")
+        self.clear_pool_btn.setFixedHeight(32)
         self.clear_pool_btn.clicked.connect(self._handle_clear_pool)
         btn_row.addWidget(self.refill_now_btn)
         btn_row.addWidget(self.clear_pool_btn)
         btn_row.addStretch(1)
-        pool_layout.addLayout(btn_row)
+        pool_layout.addWidget(btn_row_widget)
 
-        self.refill_progress = QProgressBar()
-        self.refill_progress.setRange(0, 0)
-        self.refill_progress.setFixedHeight(4)
-        self.refill_progress.setTextVisible(False)
-        self.refill_progress.setVisible(False)
+        pool_layout.addSpacing(8)
+        self.refill_progress = SmoothActivityBar(pool_box)
+        self.refill_progress.set_running(False)
         pool_layout.addWidget(self.refill_progress)
 
         self.pool_action_label = QLabel("")
@@ -301,6 +310,7 @@ class SettingsDialog(QDialog):
 
         # --- Advanced ---
         adv_box = QGroupBox("Cấu hình nâng cao")
+        adv_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         adv_form = QFormLayout(adv_box)
         adv_form.setSpacing(8)
 
@@ -409,7 +419,7 @@ class SettingsDialog(QDialog):
 
     def _sync_refill_indicator(self) -> None:
         refilling = bool(self._is_refilling_fn()) if self._is_refilling_fn is not None else False
-        self.refill_progress.setVisible(refilling)
+        self.refill_progress.set_running(refilling)
         if refilling:
             self.refill_now_btn.setEnabled(False)
             if not self.pool_action_label.text():
@@ -433,7 +443,7 @@ class SettingsDialog(QDialog):
             self.pool_action_label.setText(
                 "Đang nạp kho câu AI ở nền (bỏ qua ngưỡng pin)..."
             )
-            self.refill_progress.setVisible(True)
+            self.refill_progress.set_running(True)
             self.refill_now_btn.setEnabled(False)
             self._was_refilling = True
         else:
@@ -479,10 +489,12 @@ class SettingsDialog(QDialog):
             )
 
         self._poll_timer.stop()
+        self.refill_progress.set_running(False)
         self.accept()
 
     def reject(self) -> None:
         self._poll_timer.stop()
+        self.refill_progress.set_running(False)
         super().reject()
 
     def result_config(self) -> AppConfig:

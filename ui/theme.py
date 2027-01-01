@@ -454,7 +454,6 @@ def build_stylesheet(palette: QPalette, time_slot: str = "evening") -> str:
     QFrame#HeroQuoteCard {{
         background-color: {t.surface.name()};
         border: 1px solid {t.border.name()};
-        border-left: 3px solid {t.accent.name()};
         border-radius: 8px;
     }}
 
@@ -592,13 +591,25 @@ def build_stylesheet(palette: QPalette, time_slot: str = "evening") -> str:
         color: {t.window_text.name()};
         border: 1px solid {t.border.name()};
         border-radius: 6px;
-        padding: 3px 8px;
+        padding: 3px 26px 3px 10px;
         font-size: 11px;
         min-height: 22px;
     }}
 
     QComboBox#CompactCombo:hover {{
-        border-color: {rgba(t.window_text, 0.25)};
+        border-color: {rgba(t.window_text, 0.28)};
+    }}
+
+    QComboBox#CompactCombo::drop-down {{
+        border: none;
+        background: transparent;
+        width: 24px;
+    }}
+
+    QComboBox#CompactCombo::down-arrow {{
+        image: none;
+        width: 0px;
+        height: 0px;
     }}
 
     QLineEdit#SearchInput {{

@@ -103,7 +103,7 @@ class TestThemeSystem(unittest.TestCase):
             pal = _make_palette(dark=dark)
             qss = build_stylesheet(pal, "evening")
             self.assertIn("#HeroQuoteCard", qss)
-            self.assertIn("border-left: 3px solid", qss)
+            self.assertIn("#CompactCombo::drop-down", qss)
             self.assertIn("#CountdownProgress", qss)
             self.assertNotIn("opacity:", qss)
 

@@ -19,7 +19,6 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -52,7 +51,14 @@ from ui.theme import (
     resolve_quote_font,
 )
 from ui.tray import TrayController
-from ui.widgets import ElidedLabel, EmptyStateWidget, QuoteHistoryDelegate, QuoteLabel
+from ui.widgets import (
+    CleanComboBox,
+    ElidedLabel,
+    EmptyStateWidget,
+    HeroQuoteCard,
+    QuoteHistoryDelegate,
+    QuoteLabel,
+)
 
 SOURCE_LABELS: dict[str, str] = {
     "offline": "Offline Mạch",
@@ -255,10 +261,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._make_divider())
 
         # --- Hero Quote Card ---
-        self.quote_card = QFrame()
-        self.quote_card.setObjectName("HeroQuoteCard")
+        self.quote_card = HeroQuoteCard()
         card_layout = QVBoxLayout(self.quote_card)
-        card_layout.setContentsMargins(16, 14, 14, 12)
+        card_layout.setContentsMargins(20, 14, 14, 12)
         card_layout.setSpacing(10)
 
         self.quote_label = QuoteLabel()
@@ -369,7 +374,7 @@ class MainWindow(QMainWindow):
         src_caption.setObjectName("SectionLabel")
         control_row.addWidget(src_caption)
 
-        self.source_combo = QComboBox()
+        self.source_combo = CleanComboBox()
         self.source_combo.setObjectName("CompactCombo")
         for key, label in SOURCE_LABELS.items():
             self.source_combo.addItem(label, key)
@@ -515,8 +520,8 @@ class MainWindow(QMainWindow):
         if self._quitting or not hasattr(self, "quote_card"):
             return
         # Derive inner label width cleanly from window width minus outer/card margins
-        # (MainRoot: 16+16=32, HeroQuoteCard: 16+14 + borders 3+1 = 34)
-        avail_w = max(200, self.width() - 32 - 34)
+        # (MainRoot: 16+16=32, HeroQuoteCard: 20+14 + borders 1+1 = 36)
+        avail_w = max(200, self.width() - 32 - 36)
         quote_h = self.quote_label.sync_height_for_width(avail_w)
         # Card vertical budget: top(14) + quote_h + spacing(10) + meta_row(28) + bottom(12) + borders(4)
         card_h = quote_h + 68
@@ -568,6 +573,7 @@ class MainWindow(QMainWindow):
         try:
             self._last_themed_slot = slot
             resolved_palette = self._base_palette(palette)
+            self.quote_card.set_time_slot(slot)
             self.setStyleSheet(build_stylesheet(resolved_palette, slot))
             self._refresh_icons(resolved_palette)
             self._update_footer_dot(resolved_palette)
