@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import os
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tarfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -172,12 +175,138 @@ def collect_ldd_dependencies(elf_paths: list[Path]) -> dict[str, Path]:
     return resolved_libs
 
 
-def _verify_sha256(path: Path, expected_hex: str) -> bool:
+def _compute_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(chunk)
-    return digest.hexdigest().lower() == expected_hex.lower()
+    return digest.hexdigest()
+
+
+def _verify_sha256(path: Path, expected_hex: str) -> bool:
+    return _compute_sha256(path).lower() == expected_hex.lower()
+
+
+def read_project_version(pyproject_path: Path | None = None) -> str:
+    """Read [project].version from pyproject.toml (Python 3.10+ compatible)."""
+    target = pyproject_path if pyproject_path is not None else (REPO_ROOT / "pyproject.toml")
+    text = target.read_text(encoding="utf-8")
+    try:
+        import tomllib  # type: ignore[import-not-found]
+
+        data = tomllib.loads(text)
+        version = str(data.get("project", {}).get("version", "")).strip()
+        if version:
+            return version
+    except ModuleNotFoundError:
+        pass
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+    return match.group(1).strip() if match else "0.0.0"
+
+
+def build_bundle_readme(
+    version: str,
+    appimage_name: str = "Deskocrates-x86_64.AppImage",
+    model_name: str = "deskocrates.gguf",
+) -> str:
+    """Generate README.txt packaged inside the full Linux release archive."""
+    return (
+        f"Deskocrates {version} - Linux x86_64 Full Offline Bundle\n"
+        "========================================================\n\n"
+        "Goi phat hanh nay chua day du ung dung va model AI noi bo (100% offline):\n"
+        f"  - {appimage_name}: Ung dung Deskocrates + PyQt6 + llama.cpp nhung san\n"
+        f"  - {model_name}: Model GGUF (dat roi canh AppImage de Linux mmap truc tiep)\n"
+        "  - SHA256SUMS.txt: Ma kiem tra toan ven tep\n\n"
+        "1. Cach chay nhanh\n"
+        "------------------\n"
+        f"  chmod +x {appimage_name}\n"
+        f"  ./{appimage_name}\n\n"
+        "Chon nguon 'AI Noi bo (GGUF)' trong giao dien. Ung dung se tu dong nhan\n"
+        f"tep {model_name} nam cung thu muc va nap kho cau du tru (Rolling Pool)\n"
+        "o che do nen cho 4 khung gio: Sang / Trua / Chieu / Toi (tu don sau 7 ngay).\n\n"
+        "2. Thay model tu train phong cach rieng\n"
+        "---------------------------------------\n"
+        f"Chi can thay the tep {model_name} bang tep .gguf moi ban tu fine-tune\n"
+        "(hoac chon trong Cai dat). Deskocrates tu phat hien model moi va lam moi kho cau.\n\n"
+        "3. Kiem tra toan ven SHA-256\n"
+        "----------------------------\n"
+        "  sha256sum -c SHA256SUMS.txt\n"
+    )
+
+
+def create_full_tar_bundle(
+    appimage_path: Path,
+    model_path: Path,
+    output_dir: Path,
+    version: str,
+    compresslevel: int = 1,
+) -> Path:
+    """Create Deskocrates-<version>-linux-x86_64-full.tar.gz without duplicating model on disk."""
+    appimage_src = appimage_path.expanduser().resolve()
+    model_src = model_path.expanduser().resolve()
+    if not appimage_src.is_file():
+        raise FileNotFoundError(f"Không tìm thấy file AppImage: {appimage_src}")
+    if not model_src.is_file():
+        raise FileNotFoundError(f"Không tìm thấy file model GGUF: {model_src}")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    top_dir = f"Deskocrates-{version}-linux-x86_64"
+    appimage_name = "Deskocrates-x86_64.AppImage"
+    model_name = "deskocrates.gguf"
+    readme_bytes = build_bundle_readme(
+        version=version,
+        appimage_name=appimage_name,
+        model_name=model_name,
+    ).encode("utf-8")
+
+    appimage_sha = _compute_sha256(appimage_src)
+    model_sha = _compute_sha256(model_src)
+    readme_sha = hashlib.sha256(readme_bytes).hexdigest()
+    checksums_bytes = (
+        f"{appimage_sha}  {appimage_name}\n"
+        f"{model_sha}  {model_name}\n"
+        f"{readme_sha}  README.txt\n"
+    ).encode("utf-8")
+
+    bundle_path = output_dir / f"{top_dir}-full.tar.gz"
+    tmp_path = output_dir / f".{bundle_path.name}.tmp"
+    now_ts = int(time.time())
+
+    def _add_file(tar: tarfile.TarFile, src: Path, arcname: str, mode: int) -> None:
+        st = src.stat()
+        info = tarfile.TarInfo(name=arcname)
+        info.size = st.st_size
+        info.mtime = int(st.st_mtime)
+        info.mode = mode
+        with src.open("rb") as fh:
+            tar.addfile(info, fh)
+
+    def _add_bytes(tar: tarfile.TarFile, data: bytes, arcname: str, mode: int) -> None:
+        info = tarfile.TarInfo(name=arcname)
+        info.size = len(data)
+        info.mtime = now_ts
+        info.mode = mode
+        tar.addfile(info, io.BytesIO(data))
+
+    try:
+        with tarfile.open(tmp_path, mode="w:gz", compresslevel=compresslevel) as tar:
+            dir_info = tarfile.TarInfo(name=top_dir)
+            dir_info.type = tarfile.DIRTYPE
+            dir_info.mode = 0o755
+            dir_info.mtime = now_ts
+            tar.addfile(dir_info)
+
+            _add_file(tar, appimage_src, f"{top_dir}/{appimage_name}", 0o755)
+            _add_file(tar, model_src, f"{top_dir}/{model_name}", 0o644)
+            _add_bytes(tar, readme_bytes, f"{top_dir}/README.txt", 0o644)
+            _add_bytes(tar, checksums_bytes, f"{top_dir}/SHA256SUMS.txt", 0o644)
+
+        os.replace(tmp_path, bundle_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    return bundle_path
 
 
 def locate_or_fetch_appimagetool(cache_dir: Path, explicit_tool: str = "") -> Path:
@@ -407,7 +536,7 @@ def package_squashfs_appimage(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Đóng gói Deskocrates + binary llama.cpp thành 1 file AppImage độc lập."
+        description="Đóng gói Deskocrates + binary llama.cpp thành AppImage gọn và/hoặc gói đầy đủ .tar.gz."
     )
     parser.add_argument(
         "--output",
@@ -425,45 +554,90 @@ def main() -> int:
         help="Đường dẫn tùy chọn tới appimagetool-x86_64.AppImage.",
     )
     parser.add_argument(
+        "--model-path",
+        default=str(REPO_ROOT / "training" / "deskocrates-q4_k_m.gguf"),
+        help="Đường dẫn tệp model .gguf dùng cho --link-model hoặc --bundle-tar.",
+    )
+    parser.add_argument(
         "--link-model",
         action="store_true",
-        help="Tạo hardlink/copy tệp deskocrates-q4_k_m.gguf đặt cạnh file AppImage trong dist/.",
+        help="Tạo hardlink/copy tệp model .gguf đặt cạnh file AppImage trong dist/.",
+    )
+    parser.add_argument(
+        "--bundle-tar",
+        action="store_true",
+        help="Xuất thêm gói đầy đủ Deskocrates-<version>-linux-x86_64-full.tar.gz kèm model .gguf.",
+    )
+    parser.add_argument(
+        "--bundle-only",
+        action="store_true",
+        help="Chỉ đóng gói .tar.gz từ file AppImage đã build sẵn (bỏ qua bước build AppImage).",
+    )
+    parser.add_argument(
+        "--version",
+        default="",
+        help="Ghi đè phiên bản phát hành (mặc định đọc từ pyproject.toml).",
     )
     args = parser.parse_args()
 
-    llama_bin = Path(args.llama_bin).expanduser().resolve()
-    if not llama_bin.is_file():
-        print("[build_appimage] Chưa có bin/llama-completion, đang gọi build_llama_bin.sh...")
-        subprocess.run(["bash", str(PKG_DIR / "build_llama_bin.sh")], check=True)
-
-    if not llama_bin.is_file():
-        print(f"Lỗi: không tìm thấy binary llama-completion tại {llama_bin}", file=sys.stderr)
-        return 1
-
-    appdir = REPO_ROOT / "build" / "Deskocrates.AppDir"
     output_path = Path(args.output).expanduser().resolve()
-    cache_dir = REPO_ROOT / "build" / "tools"
+    model_path = Path(args.model_path).expanduser().resolve()
 
-    print("[build_appimage] Đang gom AppDir (Python + PyQt6 + D-Bus + llama-completion)...")
-    assemble_appdir(appdir=appdir, llama_bin=llama_bin)
+    if not args.bundle_only:
+        llama_bin = Path(args.llama_bin).expanduser().resolve()
+        if not llama_bin.is_file():
+            print("[build_appimage] Chưa có bin/llama-completion, đang gọi build_llama_bin.sh...")
+            subprocess.run(["bash", str(PKG_DIR / "build_llama_bin.sh")], check=True)
 
-    appimagetool = locate_or_fetch_appimagetool(cache_dir=cache_dir, explicit_tool=args.appimagetool)
-    print(f"[build_appimage] Đang đóng gói AppImage bằng {appimagetool.name}...")
-    package_squashfs_appimage(appimagetool=appimagetool, appdir=appdir, output_path=output_path)
+        if not llama_bin.is_file():
+            print(f"Lỗi: không tìm thấy binary llama-completion tại {llama_bin}", file=sys.stderr)
+            return 1
+
+        appdir = REPO_ROOT / "build" / "Deskocrates.AppDir"
+        cache_dir = REPO_ROOT / "build" / "tools"
+
+        print("[build_appimage] Đang gom AppDir (Python + PyQt6 + D-Bus + llama-completion)...")
+        assemble_appdir(appdir=appdir, llama_bin=llama_bin)
+
+        appimagetool = locate_or_fetch_appimagetool(
+            cache_dir=cache_dir, explicit_tool=args.appimagetool
+        )
+        print(f"[build_appimage] Đang đóng gói AppImage bằng {appimagetool.name}...")
+        package_squashfs_appimage(
+            appimagetool=appimagetool, appdir=appdir, output_path=output_path
+        )
+
+        size_mb = output_path.stat().st_size / (1024 * 1024)
+        print(f"[build_appimage] Hoàn tất! File AppImage: {output_path} ({size_mb:.1f} MiB)")
 
     if args.link_model:
-        src_gguf = REPO_ROOT / "training" / "deskocrates-q4_k_m.gguf"
         dst_gguf = output_path.parent / "deskocrates.gguf"
-        if src_gguf.is_file() and not dst_gguf.exists():
+        if model_path.is_file() and not dst_gguf.exists():
             try:
-                os.link(src_gguf, dst_gguf)
+                os.link(model_path, dst_gguf)
                 print(f"[build_appimage] Đã gắn hardlink model (0 MB tốn thêm): {dst_gguf}")
             except OSError:
-                shutil.copy2(src_gguf, dst_gguf)
+                shutil.copy2(model_path, dst_gguf)
                 print(f"[build_appimage] Đã chép model cạnh AppImage: {dst_gguf}")
 
-    size_mb = output_path.stat().st_size / (1024 * 1024)
-    print(f"[build_appimage] Hoàn tất! File AppImage: {output_path} ({size_mb:.1f} MiB)")
+    if args.bundle_tar or args.bundle_only:
+        version = args.version.strip() or read_project_version()
+        if not model_path.is_file():
+            print(f"Lỗi: không tìm thấy tệp model GGUF để đóng gói tại {model_path}", file=sys.stderr)
+            return 1
+        print(
+            f"[build_appimage] Đang đóng gói bản đầy đủ .tar.gz (version={version}, compresslevel=1)..."
+        )
+        bundle_path = create_full_tar_bundle(
+            appimage_path=output_path,
+            model_path=model_path,
+            output_dir=output_path.parent,
+            version=version,
+            compresslevel=1,
+        )
+        bundle_mb = bundle_path.stat().st_size / (1024 * 1024)
+        print(f"[build_appimage] Hoàn tất gói đầy đủ: {bundle_path} ({bundle_mb:.1f} MiB)")
+
     return 0
 
 
