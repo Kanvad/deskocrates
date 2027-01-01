@@ -29,10 +29,12 @@ COMPACT_SYSTEM_PROMPT = (
 
 def build_user_prompt(context: ContextSnapshot, retry_hint: str | None = None) -> str:
     """Build a compact structured prompt carrying time-of-day voice and recent thread."""
+    day_label = f"{context.day_of_week_vi} (cuối tuần)" if context.is_weekend else context.day_of_week_vi
+    clamped_minutes = max(0, min(context.session_minutes, 720))
     lines = [
         f"Khung giờ: {context.voice.label} ({context.time_slot}).",
         f"Giọng điệu bắt buộc: {context.voice.style_instructions}",
-        f"Ngày: {context.day_of_week_vi}. Thời lượng ngồi máy: {context.session_minutes} phút.",
+        f"Ngày: {day_label}. Thời lượng ngồi máy: {clamped_minutes} phút.",
     ]
     recent = [q for q in context.recent_quotes[:3] if q.strip()]
     if recent:

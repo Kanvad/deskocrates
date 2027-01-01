@@ -32,21 +32,26 @@ class QuoteOrchestrator:
         self.quality_gate = quality_gate or QualityGate()
         self.ai_provider_factory = ai_provider_factory
         self.session_start = session_start or datetime.now()
+        self._last_activity_at: datetime = self.session_start
+
+    def _refresh_session_start(self, now: datetime) -> None:
+        """Reset session timer on a new calendar day or after a >4h sleep/idle gap."""
+        gap_seconds = (now - self._last_activity_at).total_seconds()
+        if now.date() != self.session_start.date() or gap_seconds > 4 * 3600:
+            self.session_start = now
+        self._last_activity_at = now
 
     def build_current_context(self, now: datetime | None = None) -> ContextSnapshot:
         ts = now or datetime.now()
+        self._refresh_session_start(ts)
         recent_records = self.storage.get_recent_quotes(limit=30)
         recent_texts = [r.text for r in recent_records]
-        arc_state = self.storage.get_arc_state()
-        active_arc = self.arc_engine.get_arc(arc_state.active_arc_id)
         today_count = self.storage.get_today_count(ts)
         return build_context(
             now=ts,
             session_start=self.session_start,
             today_count=today_count,
             recent_quotes=recent_texts,
-            arc_state=arc_state,
-            active_arc_title=active_arc.title if active_arc else None,
         )
 
     def _try_ai_provider(

@@ -43,9 +43,6 @@ class ContextSnapshot:
     session_minutes: int
     today_count: int
     recent_quotes: tuple[str, ...] = field(default_factory=tuple)
-    active_arc_id: str | None = None
-    active_arc_title: str | None = None
-    active_step_index: int = 0
 
 
 @dataclass

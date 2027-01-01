@@ -30,11 +30,15 @@ CLICHE_PATTERNS: tuple[str, ...] = (
     "yêu thương bản thân",
 )
 
-# Covers common Unicode emoji & pictograph blocks
+# Covers common Unicode emoji, pictograph, symbol, and ZWJ sequences
 _EMOJI_RE = re.compile(
     "["
+    "\U0001F000-\U0001F2FF"
     "\U0001F300-\U0001FAFF"
+    "\U00002300-\U000023FF"
     "\U00002600-\U000027BF"
+    "\U00002B50"
+    "\U0000200D"
     "\U0000FE0F"
     "]+",
     flags=re.UNICODE,
@@ -44,6 +48,46 @@ _PREFIX_RE = re.compile(
     r"^(?:câu\s*(?:triết\s*lý|nói)?\s*[:\-–—]|triết\s*lý\s*[:\-–—]|[-*•]\s*)",
     flags=re.IGNORECASE,
 )
+
+_PREAMBLE_LINE_RE = re.compile(
+    r"^(?:"
+    r"dưới\s+đây\s+là|"
+    r"chắc\s+chắn\s+rồi|"
+    r"tất\s+nhiên\s+rồi|"
+    r"đây\s+là\s+(?:một\s+)?câu|"
+    r"xin\s+gửi|"
+    r"vâng[,!.]|"
+    r"ok[,!.]|"
+    r"here(?:'s| is)|"
+    r"sure[,!:]|"
+    r"certainly[,!:]|"
+    r"(?:câu\s*(?:triết\s*lý|nói)?|triết\s*lý)\s*[:\-–—]\s*$"
+    r")",
+    flags=re.IGNORECASE,
+)
+
+_FOREIGN_SCRIPT_RE = re.compile(
+    "["
+    "\u0400-\u04FF"  # Cyrillic
+    "\u3040-\u30FF"  # Hiragana / Katakana
+    "\u3400-\u4DBF"  # CJK Extension A
+    "\u4E00-\u9FFF"  # CJK Unified Ideographs
+    "\uAC00-\uD7AF"  # Hangul
+    "]",
+    flags=re.UNICODE,
+)
+
+_VI_DIACRITIC_RE = re.compile(
+    r"[ăâđêôơưĂÂĐÊÔƠƯ"
+    r"àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệ"
+    r"ìíỉĩịòóỏõọồốổỗộờớởỡợ"
+    r"ùúủũụừứửữựỳýỷỹỵ"
+    r"ÀÁẢÃẠẰẮẲẴẶẦẤẨẪẬÈÉẺẼẸỀẾỂỄỆ"
+    r"ÌÍỈĨỊÒÓỎÕỌỒỐỔỖỘỜỚỞỠỢ"
+    r"ÙÚỦŨỤỪỨỬỮỰỲÝỶỸỴ]",
+)
+
+_VALID_ENDINGS = (".", "!", "?", "…")
 
 _WORD_RE = re.compile(r"[^\W\d_]+|\d+", flags=re.UNICODE)
 
@@ -55,13 +99,36 @@ class QualityCheckResult:
     cleaned_text: str
 
 
+def _has_repeated_word_run(tokens: Sequence[str], min_run: int = 3) -> bool:
+    """Return True if the same token repeats consecutively >= min_run times."""
+    if len(tokens) < min_run:
+        return False
+    run = 1
+    for i in range(1, len(tokens)):
+        if tokens[i] == tokens[i - 1]:
+            run += 1
+            if run >= min_run:
+                return True
+        else:
+            run = 1
+    return False
+
+
 def clean_quote_text(raw: str) -> str:
-    """Strip wrappers, markdown formatting, and extraneous whitespace."""
+    """Strip wrappers, markdown formatting, preamble lines, and extraneous whitespace."""
     text = raw.strip()
-    # Keep first non-empty line if the model outputs commentary on extra lines
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if lines:
-        text = lines[0]
+        selected: str | None = None
+        for line in lines:
+            stripped = _PREFIX_RE.sub("", line).strip().strip('"\'“”‘’`* ')
+            if not stripped:
+                continue
+            if _PREAMBLE_LINE_RE.search(line):
+                continue
+            selected = stripped
+            break
+        text = selected if selected is not None else lines[0]
     text = _PREFIX_RE.sub("", text).strip()
     text = text.strip('"\'“”‘’`* ')
     text = re.sub(r"\s+", " ", text).strip()
@@ -130,11 +197,22 @@ class QualityGate:
         if _EMOJI_RE.search(cleaned):
             reasons.append("contains_emoji")
 
+        if _FOREIGN_SCRIPT_RE.search(cleaned):
+            reasons.append("foreign_script")
+        elif not _VI_DIACRITIC_RE.search(cleaned):
+            reasons.append("not_vietnamese")
+
+        if not cleaned.endswith(_VALID_ENDINGS):
+            reasons.append("incomplete_sentence")
+
         words = tokenize(cleaned)
         if len(words) < self.min_words:
             reasons.append(f"too_short:{len(words)}")
         elif len(words) > self.max_words:
             reasons.append(f"too_long:{len(words)}")
+
+        if _has_repeated_word_run(words, min_run=3):
+            reasons.append("repeated_words")
 
         sentences = count_sentences(cleaned)
         if sentences > self.max_sentences:

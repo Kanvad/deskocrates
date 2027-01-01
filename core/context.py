@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, time
 from typing import Sequence
 
-from core.models import AppConfig, ArcState, ContextSnapshot, VoiceProfile
+from core.models import AppConfig, ContextSnapshot, VoiceProfile
 
 
 TIME_SLOTS: tuple[str, ...] = (
@@ -124,15 +124,13 @@ def build_context(
     session_start: datetime,
     today_count: int,
     recent_quotes: Sequence[str],
-    arc_state: ArcState | None = None,
-    active_arc_title: str | None = None,
 ) -> ContextSnapshot:
     """Assemble an automatic ContextSnapshot without requiring user input."""
     slot = resolve_time_slot(now)
     voice = VOICE_PROFILES[slot]
     weekday_idx = now.weekday()
-    session_minutes = max(0, int((now - session_start).total_seconds() // 60))
-    state = arc_state or ArcState()
+    raw_minutes = int((now - session_start).total_seconds() // 60)
+    session_minutes = max(0, min(raw_minutes, 720))
     return ContextSnapshot(
         timestamp=now,
         time_slot=slot,
@@ -142,7 +140,4 @@ def build_context(
         session_minutes=session_minutes,
         today_count=max(0, today_count),
         recent_quotes=tuple(recent_quotes),
-        active_arc_id=state.active_arc_id,
-        active_arc_title=active_arc_title,
-        active_step_index=state.next_beat_index,
     )
