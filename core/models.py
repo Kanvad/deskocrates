@@ -61,7 +61,7 @@ class QuoteResult:
 class AppConfig:
     interval_minutes: int = 30
     enabled: bool = True
-    source_mode: str = "offline"  # "offline" | "llama_cpp"
+    source_mode: str = "llama_cpp"  # "llama_cpp" (default) | "offline"
     quiet_hours_enabled: bool = False
     quiet_start: str = "23:00"
     quiet_end: str = "07:00"
@@ -108,7 +108,7 @@ class AppConfig:
 
         source_mode = _parse_str("source_mode", defaults.source_mode)
         if source_mode not in {"offline", "llama_cpp"}:
-            source_mode = "offline"
+            source_mode = defaults.source_mode
 
         notify_urgency = _parse_str("notify_urgency", defaults.notify_urgency)
         if notify_urgency not in {"low", "normal"}:

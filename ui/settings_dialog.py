@@ -37,19 +37,6 @@ from ui.autostart import is_autostart_enabled, set_autostart_enabled
 from ui.theme import SLOT_SHORT_LABELS
 from ui.widgets import CleanComboBox, SlotPoolBar, SmoothActivityBar
 
-SOURCE_OPTIONS: tuple[tuple[str, str, str], ...] = (
-    (
-        "offline",
-        "Offline Mạch (mặc định, 0ms)",
-        "Dùng 100 mạch biên soạn sẵn (400 câu), 0% CPU, phản hồi tức thì.",
-    ),
-    (
-        "llama_cpp",
-        "AI Nội bộ GGUF (Rolling Pool)",
-        "Sinh câu mới ở nền bằng model .gguf cục bộ, tự dự phòng Offline khi kho rỗng.",
-    ),
-)
-
 URGENCY_OPTIONS: tuple[tuple[str, str], ...] = (
     ("normal", "Bình thường"),
     ("low", "Nhẹ (ít làm phiền)"),
@@ -232,21 +219,6 @@ class SettingsDialog(QDialog):
 
         source_form = QFormLayout()
         source_form.setSpacing(8)
-        self.source_combo = CleanComboBox()
-        self.source_combo.setObjectName("CompactCombo")
-        for value, label, _desc in SOURCE_OPTIONS:
-            self.source_combo.addItem(label, value)
-        src_idx = self.source_combo.findData(self._config.source_mode)
-        if src_idx >= 0:
-            self.source_combo.setCurrentIndex(src_idx)
-        self.source_combo.currentIndexChanged.connect(self._update_field_states)
-        source_form.addRow("Chế độ nguồn:", self.source_combo)
-
-        self.source_desc_label = QLabel("")
-        self.source_desc_label.setObjectName("MutedHint")
-        self.source_desc_label.setWordWrap(True)
-        source_form.addRow("", self.source_desc_label)
-
         gguf_row_widget = QWidget(self)
         gguf_row = QHBoxLayout(gguf_row_widget)
         gguf_row.setContentsMargins(0, 0, 0, 0)
@@ -344,7 +316,6 @@ class SettingsDialog(QDialog):
 
     def _build_preview_config(self) -> AppConfig:
         preview = AppConfig.from_dict(self._config.to_dict())
-        preview.source_mode = str(self.source_combo.currentData() or "offline")
         preview.gguf_model_path = self.gguf_path_edit.text().strip()
         preview.gguf_threads = int(self.gguf_threads_spin.value())
         preview.pool_target_per_slot = int(self.pool_target_spin.value())
@@ -399,20 +370,7 @@ class SettingsDialog(QDialog):
             )
 
     def _update_field_states(self) -> None:
-        mode = str(self.source_combo.currentData() or "offline")
-        gguf_on = mode == "llama_cpp"
-
-        for value, _label, desc in SOURCE_OPTIONS:
-            if value == mode:
-                self.source_desc_label.setText(desc)
-                break
-
-        self.gguf_path_edit.setEnabled(gguf_on)
-        self.gguf_browse_btn.setEnabled(gguf_on)
-        self.gguf_threads_spin.setEnabled(gguf_on)
-        self.pool_target_spin.setEnabled(gguf_on)
-        self.pool_battery_spin.setEnabled(gguf_on)
-        self.refill_now_btn.setEnabled(gguf_on and self._on_refill_now is not None)
+        self.refill_now_btn.setEnabled(self._on_refill_now is not None)
         self.clear_pool_btn.setEnabled(self._on_clear_pool is not None)
         self._refresh_gguf_and_pool_status()
 
@@ -424,8 +382,7 @@ class SettingsDialog(QDialog):
             if not self.pool_action_label.text():
                 self.pool_action_label.setText("Đang nạp kho câu AI ở nền...")
         else:
-            gguf_on = self.source_combo.currentData() == "llama_cpp"
-            self.refill_now_btn.setEnabled(gguf_on and self._on_refill_now is not None)
+            self.refill_now_btn.setEnabled(self._on_refill_now is not None)
             if self._was_refilling:
                 self.pool_action_label.setText("Đã cập nhật kho câu dự trữ AI.")
         self._was_refilling = refilling
@@ -462,7 +419,6 @@ class SettingsDialog(QDialog):
         quiet_start = self.quiet_start_edit.time().toString("HH:mm")
         quiet_end = self.quiet_end_edit.time().toString("HH:mm")
 
-        source_mode = str(self.source_combo.currentData() or "offline")
         pool_target = int(self.pool_target_spin.value())
 
         self._config.interval_minutes = int(self.interval_spin.value())
@@ -471,7 +427,6 @@ class SettingsDialog(QDialog):
         self._config.quiet_hours_enabled = self.quiet_check.isChecked()
         self._config.quiet_start = quiet_start
         self._config.quiet_end = quiet_end
-        self._config.source_mode = source_mode
         self._config.gguf_model_path = self.gguf_path_edit.text().strip()
         self._config.gguf_threads = int(self.gguf_threads_spin.value())
         self._config.pool_target_per_slot = pool_target

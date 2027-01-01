@@ -27,7 +27,7 @@ class TestStorageSecurity(unittest.TestCase):
             storage = Storage(db_path=Path(tmp) / "history.db", config_path=cfg_path)
             cfg = storage.load_config()
             self.assertEqual(cfg.interval_minutes, 30)
-            self.assertEqual(cfg.source_mode, "offline")
+            self.assertEqual(cfg.source_mode, "llama_cpp")
             backup = cfg_path.with_name("config.json.corrupt.bak")
             self.assertTrue(backup.is_file())
             self.assertEqual(backup.read_text(encoding="utf-8"), "{broken json!!!")
@@ -55,10 +55,10 @@ class TestStorageSecurity(unittest.TestCase):
         self.assertEqual(cfg.pool_target_per_slot, 15)
         self.assertEqual(cfg.pool_min_battery_pct, 0)
 
-        # Legacy removed source modes fall back safely to offline
+        # Legacy removed source modes fall back safely to the default (GGUF)
         for legacy in ("ollama", "openai_compat"):
             legacy_cfg = AppConfig.from_dict({"source_mode": legacy})
-            self.assertEqual(legacy_cfg.source_mode, "offline")
+            self.assertEqual(legacy_cfg.source_mode, "llama_cpp")
 
     def test_sqlite_uses_wal_mode_and_created_at_index(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
