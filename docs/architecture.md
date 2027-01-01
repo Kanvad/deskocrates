@@ -1,52 +1,63 @@
 # Kiến trúc hệ thống
 
-## 1. Tổng quan luồng xử lý
+## 1. Tổng quan luồng xử lý (100% Offline, 0ms Delivery)
 
-Ứng dụng tách biệt hoàn toàn giữa lõi sinh câu (`core/`) và giao diện desktop (`ui/`), đảm bảo có thể chạy kiểm thử độc lập và thay đổi nguồn sinh câu mà không ảnh hưởng đến UI.
+Ứng dụng tách biệt hoàn toàn giữa lõi sinh câu (`core/`) và giao diện desktop (`ui/`), không có bất kỳ lời gọi mạng runtime hay daemon AI nền nào.
 
 ```text
-Context Collector (Giờ, Giọng điệu, Thứ, Thời lượng phiên)
+[Luồng hiển thị — 0ms]
+Timer / Nút "Bắn ngay"
         |
         v
-Quote Orchestrator  <--->  SQLite Storage (WAL: Lịch sử + Trạng thái mạch)
-   |            |
-   | Offline    | llama_cpp (GGUF) / Ollama / OpenAI-compatible (Hybrid)
-   v            v
-Arc Engine   AI Provider ---> Quality Gate (Độ dài, Ngôn ngữ VI, Dấu kết câu,
-   |                          Chống lặp từ, Chống sáo rỗng, Chống trùng gần)
-   |                                | (Đạt)               | (Rớt / Lỗi)
-   +--------------------------------+ <-------------------+ (Fallback)
+QuoteOrchestrator.generate_next()
+   |                           |
+   | Offline Mạch              | AI Nội bộ (GGUF)
+   v                           v
+OfflineArcProvider       SQLite quote_pool (pop 0ms theo slot + model_fingerprint)
+   |                           | (Có câu)              | (Rỗng / thiếu .gguf)
+   +---------------------------+ <---------------------+ (Fallback 0ms Offline)
         |
         v
-KDE Notification (D-Bus / notify-send) + PyQt6 UI + Lưu lịch sử
+Lưu quotes_history (SQLite WAL) -> KDE Notification (D-Bus / notify-send) + PyQt6 UI
+
+[Luồng nạp nền Rolling Pool — mỗi 30 giây hoặc bấm nạp tay]
+MainWindow (_PoolRefillWorker) -> core/power.py (AC / pin >= ngưỡng)
+        |
+        v
+QuoteOrchestrator.refill_pool_slot()
+        |
+        v
+LlamaCppProvider (bin/llama-completion + mmap .gguf + tmpfs KV cache)
+        |
+        v
+QualityGate (chống lặp với history + pool) -> Lưu ngay từng câu vào quote_pool (TTL 7 ngày)
 ```
 
-## 2. Năm khung giờ và giọng điệu tương ứng
+## 2. Bốn khung giờ và giọng điệu tương ứng
 
-Hệ thống không chỉ thay đổi chủ đề mà còn thay đổi sắc thái diễn đạt theo thời gian thực trong ngày:
+Hệ thống sử dụng 4 khung giờ cố định, độc lập với ngày trong tuần và thời lượng phiên ngồi máy để các câu dự trữ trong Rolling Pool (tối đa 7 ngày) luôn khớp ngữ cảnh và tối đa hóa tỷ lệ tái sử dụng KV cache:
 
 | Mã khung giờ | Thời gian | Giọng điệu |
 | :--- | :--- | :--- |
 | `morning` | 05:00 – 11:00 | Tỉnh táo, sắc sảo, nhịp nhanh, châm biếm nhẹ thói quen lập kế hoạch |
 | `noon` | 11:00 – 14:00 | Lơ mơ, chậm nhịp, hơi vô tri duyên dáng xoay quanh cơm trưa và buồn ngủ |
-| `afternoon` | 14:00 – 18:00 | Cạn pin, điềm tĩnh kiểu chịu trận (dry deadpan), tự trào |
-| `evening` | 18:00 – 22:00 | Thả lỏng, dí dỏm thân mật, phân vân giữa nghỉ ngơi và làm tiếp |
-| `late_night` | 22:00 – 05:00 | Trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh ở cuối câu |
+| `afternoon` | 14:00 – 18:00 | Cạn pin, điềm tĩnh kiểu chịu trận (*dry deadpan*), tự trào nhẹ nhàng |
+| `evening` | 18:00 – 05:00 | Thả lỏng, dí dỏm thân mật, pha chút trầm lắng cuối ngày |
 
 ## 3. Các thành phần chính
 
-- **`core/context.py`**: Thu thập ngữ cảnh tự động không cần input người dùng (`time_slot`, `voice_profile`, `day_of_week`, `session_minutes`, `today_count`).
-- **`core/arc_engine.py`**: Máy trạng thái quản lý mạch suy tư (`Arc`). Mỗi mạch có 3–4 nhịp (`Mở đề -> Leo thang -> Lật kèo -> Dư âm`). Khi đang trong cùng khung giờ, hệ thống đi tiếp nhịp sau; khi xong mạch hoặc đổi khung giờ, hệ thống chọn mạch mới chưa dùng gần đây theo cooldown lưu trong SQLite.
+- **`core/context.py`**: Ánh xạ giờ địa phương sang 4 khung giờ (`TIME_SLOTS`), cung cấp `VOICE_PROFILES`, `next_time_slot()`, kiểm tra Quiet Hours và dựng `ContextSnapshot` gọn nhẹ (`timestamp`, `time_slot`, `voice`, `recent_quotes`).
+- **`core/arc_engine.py`**: Máy trạng thái quản lý 100 mạch suy tư offline cân bằng (25 mạch × 4 khung giờ = 400 câu trong `data/arcs_vi.json`). Mỗi mạch có 4 nhịp liên kết; trạng thái và cooldown lưu trong SQLite.
+- **`core/power.py`**: Đọc `/sys/class/power_supply` trên Linux để cho phép nạp nền trên máy bàn, laptop đang cắm sạc AC, hoặc laptop có pin `>= pool_min_battery_pct`.
 - **`core/quality_gate.py`**: Bộ kiểm định cho câu do AI sinh ra:
-  - Độ dài 10–45 từ, 1–2 câu.
-  - Từ chối các cụm từ sáo rỗng/giáo điều và emoji.
-  - So sánh độ tương đồng n-gram với 30 câu gần nhất để chặn lặp ý.
+  - Độ dài 10–45 từ, 1–2 câu, kết thúc trọn vẹn, tỷ lệ từ tiếng Việt có dấu `>= 35%`.
+  - Từ chối các cụm từ sáo rỗng/giáo điều, lời dẫn hội thoại, lặp từ liên tiếp và emoji.
+  - So sánh độ tương đồng n-gram với cả lịch sử gần nhất lẫn các câu đang chờ trong `quote_pool`.
 - **`core/providers/`**:
+  - `base.py`: `SYSTEM_PROMPT`, `build_user_turn()` và `build_prompt()` duy nhất — khớp 100% từng ký tự với định dạng huấn luyện trong `training/`.
   - `offline_arc.py`: Nguồn mặc định 0ms, dùng `ArcEngine`.
-  - `llama_cpp.py`: Gọi trực tiếp binary mỏng `bin/llama-completion` đọc tệp `.gguf` qua `mmap` mà không cần daemon nền. Tối ưu prompt tiền tố cố định kết hợp `--prompt-cache` trên `tmpfs` (`$XDG_RUNTIME_DIR`) để giảm >50% thời gian đọc prompt mà vẫn trả 100% RAM model về 0 MB sau mỗi lần sinh.
-  - `ollama.py`: Gọi API `/api/chat` của Ollama local với `keep_alive` ngắn (mặc định `10s`) để giải phóng RAM ngay sau khi sinh câu.
-  - `openai_compat.py`: Gọi bất kỳ endpoint chuẩn `/chat/completions` nào (Gemini OpenAI-compatible, OpenAI, Groq, v.v.) chỉ bằng thư viện chuẩn `urllib`.
-- **`core/storage.py`**: Lưu cấu hình tại `~/.config/deskocrates/config.json` và lịch sử/trạng thái mạch bằng SQLite tại `~/.local/share/deskocrates/history.db`.
+  - `llama_cpp.py`: Gọi trực tiếp binary mỏng `bin/llama-completion` đọc tệp `.gguf` rời qua `mmap`, dùng `compute_model_fingerprint()` chung cho `--prompt-cache` trên `tmpfs` (`$XDG_RUNTIME_DIR`) và `quote_pool`, đồng thời trả 100% RAM model về 0 MB sau mỗi câu.
+- **`core/storage.py`**: Lưu cấu hình JSON quyền `0600` tại `~/.config/deskocrates/config.json` và SQLite WAL tại `~/.local/share/deskocrates/history.db` với các bảng `quotes_history`, `arc_state`, `arc_usage` và `quote_pool`.
 - **`ui/`**:
-  - Toàn bộ chữ giao diện, menu chuột phải System Tray và tiêu đề thông báo là văn bản thuần tiếng Việt, không emoji và không đọc file ảnh/SVG ngoài.
-  - Icon khay hệ thống (bắt buộc bởi giao thức StatusNotifierItem của KDE) được vẽ tối giản trực tiếp bằng `QPainter` trên `QPixmap` trong bộ nhớ (được cache để tránh vẽ lại mỗi giây). Bản đóng gói AppImage đính kèm `deskocrates.svg` và PNG để tích hợp menu ứng dụng.
+  - Toàn bộ giao diện PyQt6 thuần văn bản tiếng Việt; `_PoolRefillWorker` chạy nền hỗ trợ hủy sạch (`cancel_event`) và kiểm tra `config_generation`.
+  - Icon khay hệ thống vẽ tối giản bằng `QPainter` trên `QPixmap` trong bộ nhớ (được cache); bản AppImage kèm `deskocrates.svg` và PNG cho desktop integration.

@@ -2,6 +2,20 @@
 
 ## 1. Chạy ứng dụng
 
+### Từ bản đầy đủ `.tar.gz` (Khuyến nghị cho người dùng cuối)
+
+```bash
+tar -xzf Deskocrates-0.2.0-linux-x86_64-full.tar.gz
+cd Deskocrates-0.2.0-linux-x86_64
+sha256sum -c SHA256SUMS.txt
+chmod +x Deskocrates-x86_64.AppImage
+./Deskocrates-x86_64.AppImage
+```
+
+Tệp `deskocrates.gguf` nằm sẵn cùng thư mục nên khi bật chế độ **AI Nội bộ (GGUF)**, ứng dụng tự động nhận model và nạp kho câu dự trữ ở nền.
+
+### Từ mã nguồn
+
 ```bash
 cd /path/to/deskocrates
 ./run.sh
@@ -11,43 +25,49 @@ cd /path/to/deskocrates
 
 ## 2. Điều khiển cơ bản
 
-- **Bắn một câu ngay:** Bấm nút `Bắn một câu ngay` trên cửa sổ chính hoặc chuột phải vào biểu tượng chữ `D` ở System Tray rồi chọn `Bắn một câu ngay`.
+- **Bắn một câu ngay (0ms):** Bấm nút `Bắn một câu ngay` trên cửa sổ chính hoặc chuột phải vào biểu tượng chữ `D` ở System Tray rồi chọn `Bắn một câu ngay`. Dù ở chế độ `Offline Mạch` hay `AI Nội bộ (GGUF)`, ứng dụng đều trả câu tức thì **0ms** (không khóa giao diện).
 - **Đổi chu kỳ định kỳ:** Chọn nhanh `15p`, `30p`, `45p`, `60p` hoặc đặt số phút tùy chỉnh (1–360 phút).
 - **Tạm dừng / Tiếp tục:** Dùng nút `Tạm dừng hẹn giờ` trên cửa sổ hoặc trong menu chuột phải của System Tray.
 - **Thu gọn xuống nền:** Bấm nút đóng (`X`) của cửa sổ sẽ thu gọn ứng dụng xuống System Tray; bộ đếm vẫn chạy bình thường. Chọn `Thoát hẳn` trong menu Tray nếu muốn tắt hoàn toàn.
 - **Lịch sử & Lưu câu hay:** Mọi câu đã hiện đều lưu trong SQLite. Bạn có thể bấm `Lưu` để đánh dấu câu tâm đắc hoặc `Copy` để sao chép nhanh.
 
-## 3. Cài đặt nâng cao
+## 3. Cài đặt nâng cao & Kho câu AI dự trữ (Rolling Pool)
 
 Mở mục `Cài đặt` ở góc trên bên phải cửa sổ chính để chỉnh:
 
-- **Giờ yên lặng (Quiet Hours):** Tạm ngừng bắn thông báo tự động trong khung giờ ngủ (ví dụ `23:00` đến `07:00`). Nút bấm thủ công vẫn hoạt động bình thường.
+- **Giờ yên lặng (Quiet Hours):** Tạm ngừng bắn thông báo tự động và tạm ngừng nạp nền trong khung giờ ngủ (ví dụ `23:00` đến `07:00`). Nút bấm thủ công vẫn hoạt động bình thường.
 - **Khởi động cùng hệ thống:** Tự tạo hoặc xóa tệp `.desktop` trong `~/.config/autostart/deskocrates.desktop`.
-- **Nguồn sinh câu:**
-  - `Offline Mạch`: Chạy 100% offline từ `data/arcs_vi.json`, phản hồi tức thì.
-  - `AI Nội bộ GGUF (nhúng sẵn, không cần Ollama)`: Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` đi kèm ứng dụng (không cần cài hay chạy `ollama serve`). Ứng dụng tự lưu KV Cache phần hướng dẫn tĩnh trên RAM `tmpfs`, tự ngầm sinh trước 1 câu kế tiếp (`Prefetch`) để bấm là hiện ngay 0ms, và giải phóng 100% RAM của model ngay khi tiến trình con kết thúc. Nếu để trống đường dẫn model, ứng dụng tự tìm `deskocrates.gguf` đặt cạnh file `.AppImage` hoặc trong `~/.local/share/deskocrates/models/`.
-  - `Ollama Local (Hybrid)`: Gọi model nhẹ chạy local qua Ollama, tự giải phóng RAM sau `keep_alive` giây.
-  - `API Tương thích OpenAI (Hybrid)`: Hỗ trợ các endpoint chuẩn OpenAI-compatible (như Gemini OpenAI-compatible endpoint). Tự động fallback về `Offline Mạch` khi mất mạng.
+- **Nguồn sinh câu (100% offline):**
+  - `Offline Mạch`: Dùng 100 mạch biên soạn sẵn trong `data/arcs_vi.json` (400 câu, 4 khung giờ), 0ms, 0% CPU.
+  - `AI Nội bộ GGUF`: Chạy trực tiếp tệp `.gguf` qua binary `bin/llama-completion` đi kèm ứng dụng. Nếu để trống đường dẫn model, ứng dụng tự tìm `deskocrates.gguf` đặt cạnh file `.AppImage`, trong `~/.local/share/deskocrates/models/`, hoặc `training/`.
+- **Kho câu AI dự trữ (Rolling Pool):**
+  - Hiển thị trực tiếp số câu sẵn của cả 4 khung giờ (`Sáng | Trưa | Chiều | Tối`).
+  - **Số câu trữ mỗi khung giờ (`2–15`, mặc định `5`):** Ứng dụng tự nạp bù ở nền khi số câu còn dưới ngưỡng thấp (`2`), giữ nguyên qua ngày mới và tự dọn câu chưa đọc quá **7 ngày**.
+  - **Ngưỡng pin tự nạp nền (`0–80%`, mặc định `30%`):** Máy bàn hoặc laptop đang cắm sạc AC luôn được nạp nền; laptop chạy pin sẽ tạm hoãn tự nạp nền nếu pin thấp hơn ngưỡng này.
+  - **Nạp kho câu AI ngay:** Chủ động nạp đầy cả 4 khung giờ ngay ở nền (bỏ qua ngưỡng pin).
+  - **Xóa kho câu chờ:** Xóa sạch các câu chưa đọc trong bảng `quote_pool`.
 
-## 4. Chạy và đóng gói bản AppImage độc lập
-
-Để tạo file `dist/Deskocrates-x86_64.AppImage` tự chứa toàn bộ Python, PyQt6, D-Bus và `bin/llama-completion`:
+## 4. Đóng gói bản AppImage gọn và bản đầy đủ `.tar.gz`
 
 ```bash
-# Tự động biên dịch bin/llama-completion (mặc định GGML_NATIVE=OFF cho bản portable; truyền --native nếu chỉ chạy trên máy này) và đóng gói AppImage
-python3 packaging/appimage/build_appimage.py --link-model
+# Đóng gói cả bản gọn .AppImage (~50 MB) lẫn bản đầy đủ .tar.gz kèm model .gguf
+python3 packaging/appimage/build_appimage.py --bundle-tar --model-path training/deskocrates-q4_k_m.gguf
+
+# Đóng gói lại nhanh bản .tar.gz khi vừa train xong model .gguf mới (tái sử dụng AppImage cũ)
+python3 packaging/appimage/build_appimage.py --bundle-only --model-path path/to/deskocrates-v2.gguf
 ```
 
-Để đóng gói AppImage tương thích đa distro (nền Ubuntu 22.04 / glibc 2.35), sử dụng container `packaging/appimage/Dockerfile.build`.
+Để build bản tương thích đa distro (nền Ubuntu 22.04 / glibc 2.35), sử dụng container `packaging/appimage/Dockerfile.build` — container tự động đóng gói thêm `.tar.gz` nếu phát hiện `/src/training/deskocrates-q4_k_m.gguf`.
 
-Khi mang sang thư mục hoặc máy Linux khác, đặt tệp model `.gguf` (ví dụ `deskocrates.gguf`) **nằm cùng thư mục ở bên ngoài file `.AppImage`** (không nén vào trong SquashFS để hệ điều hành `mmap` trực tiếp tốc độ cao), sau đó chạy trực tiếp `./Deskocrates-x86_64.AppImage`.
+**Thay model tự train:** Chỉ cần thay tệp `deskocrates.gguf` nằm cạnh file `.AppImage` (hoặc chọn tệp `.gguf` mới trong `Cài đặt`). Deskocrates tự nhận dấu vân tay (`fingerprint`) của model mới và làm mới kho câu dự trữ.
 
 ## 5. Vị trí dữ liệu người dùng
 
-- Cấu hình: `~/.config/deskocrates/config.json`
-- Cơ sở dữ liệu lịch sử & trạng thái mạch: `~/.local/share/deskocrates/history.db`
+- Cấu hình: `~/.config/deskocrates/config.json` (quyền `0600`)
+- Cơ sở dữ liệu lịch sử, trạng thái mạch & Rolling Pool: `~/.local/share/deskocrates/history.db`
+- Bộ đệm KV Cache tạm của `llama.cpp`: `$XDG_RUNTIME_DIR/deskocrates/` (tự dọn khi đổi model)
 
 ## 6. Xử lý sự cố nhanh
 
 - **Không thấy popup thông báo trên KDE:** Kiểm tra bằng `./run.sh --once` trong terminal và đảm bảo chế độ *Do Not Disturb* trên KDE chưa bật. Ứng dụng ưu tiên gọi trực tiếp D-Bus `org.freedesktop.Notifications` nên vẫn chạy tốt ngay cả khi `notify-send` trên hệ thống bị lỗi thư viện.
-- **Ollama không phản hồi:** Khởi động dịch vụ bằng `ollama serve` (hoặc `systemctl --user start ollama`), sau đó kiểm tra tên model đã nạp bằng `ollama list`.
+- **Chuyển sang AI Nội bộ nhưng vẫn thấy báo tạm dùng Offline Mạch:** Kiểm tra trong `Cài đặt -> Trạng thái GGUF` xem đã có cả `Engine: llama-completion` và `Model: *.gguf`, sau đó bấm `Nạp kho câu AI ngay` nếu kho câu đang rỗng.
