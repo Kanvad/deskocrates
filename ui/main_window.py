@@ -51,18 +51,12 @@ from ui.theme import (
 )
 from ui.tray import TrayController
 from ui.widgets import (
-    CleanComboBox,
     ElidedLabel,
     EmptyStateWidget,
     HeroQuoteCard,
     QuoteHistoryDelegate,
     QuoteLabel,
 )
-
-SOURCE_LABELS: dict[str, str] = {
-    "offline": "Offline Mạch",
-    "llama_cpp": "GGUF",
-}
 
 PRESET_INTERVALS: tuple[int, ...] = (15, 30, 45, 60)
 REFILL_CHECK_INTERVAL_SECONDS = 30
@@ -85,6 +79,9 @@ class MainWindow(QMainWindow):
         self.app_root = app_root
         self.tray = tray
         self.config = self.storage.load_config()
+        # GGUF is the only user-facing source; the orchestrator falls back to the
+        # offline arc provider automatically when no model/pool is available.
+        self.config.source_mode = "llama_cpp"
 
         self._current_quote: QuoteResult | None = None
         self._favorites_only = False
@@ -289,22 +286,7 @@ class MainWindow(QMainWindow):
         self.custom_interval_pill.clicked.connect(self._open_settings)
         seg_layout.addWidget(self.custom_interval_pill)
 
-        control_row.addWidget(seg_frame)
-        control_row.addStretch(1)
-
-        src_caption = QLabel("Nguồn:")
-        src_caption.setObjectName("SectionLabel")
-        control_row.addWidget(src_caption)
-
-        self.source_combo = CleanComboBox()
-        self.source_combo.setObjectName("CompactCombo")
-        for key, label in SOURCE_LABELS.items():
-            self.source_combo.addItem(label, key)
-        idx = self.source_combo.findData(self.config.source_mode)
-        if idx >= 0:
-            self.source_combo.setCurrentIndex(idx)
-        self.source_combo.currentIndexChanged.connect(self._on_source_changed)
-        control_row.addWidget(self.source_combo)
+        control_row.addWidget(seg_frame, 1)
 
         layout.addLayout(control_row)
 
@@ -1041,21 +1023,6 @@ class MainWindow(QMainWindow):
         self._set_transient_status(f"Hẹn giờ tự động {state_text}.")
         self._refresh_header_and_controls()
 
-    def _on_source_changed(self) -> None:
-        mode = str(self.source_combo.currentData() or "offline")
-        self.config.source_mode = mode
-        self.storage.save_config(self.config)
-        self._config_generation += 1
-        self._cancel_refill_worker()
-        self._next_refill_check_at = datetime.now() + timedelta(seconds=2)
-        self._refresh_pool_summary_cache()
-        self._set_transient_status(
-            f"Đã chuyển nguồn sang: {SOURCE_LABELS.get(mode, mode)}."
-        )
-        if mode == "llama_cpp":
-            self._maybe_start_pool_refill()
-        self._update_footer_text()
-
     def trigger_quote(self, manual: bool = True) -> None:
         """Deliver a quote in 0ms from Rolling Pool (AI mode) or OfflineArcProvider."""
         now = datetime.now()
@@ -1153,11 +1120,6 @@ class MainWindow(QMainWindow):
             self.storage.save_config(self.config)
             if self.config.interval_minutes != old_interval:
                 self._reset_deadline()
-            idx = self.source_combo.findData(self.config.source_mode)
-            if idx >= 0:
-                self.source_combo.blockSignals(True)
-                self.source_combo.setCurrentIndex(idx)
-                self.source_combo.blockSignals(False)
             self._set_transient_status("Đã lưu cài đặt.")
             new_ai_key = (
                 self.config.source_mode,
