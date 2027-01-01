@@ -178,7 +178,9 @@ class Storage:
                     quote.created_at,
                 ),
             )
-            quote.record_id = int(cursor.lastrowid)
+            if cursor.lastrowid is None:
+                raise RuntimeError("INSERT không trả về lastrowid")
+            quote.record_id = cursor.lastrowid
         return quote
 
     def get_recent_quotes(
@@ -315,7 +317,9 @@ class Storage:
                     quote.created_at,
                 ),
             )
-            return int(cursor.lastrowid)
+            if cursor.lastrowid is None:
+                raise RuntimeError("INSERT không trả về lastrowid")
+            return cursor.lastrowid
 
     def pop_pool_quote(
         self,

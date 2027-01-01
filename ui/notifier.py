@@ -19,7 +19,7 @@ def _send_via_python_dbus(
     timeout_ms: int,
 ) -> tuple[bool, str | None]:
     try:
-        import dbus  # type: ignore[import-not-found]
+        import dbus
     except ImportError:
         return False, "python-dbus không có sẵn"
 
