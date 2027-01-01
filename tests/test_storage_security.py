@@ -16,7 +16,7 @@ class TestStorageSecurity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = Path(tmp) / "config.json"
             storage = Storage(db_path=Path(tmp) / "history.db", config_path=cfg_path)
-            storage.save_config(AppConfig(api_key="sk-secret-123"))
+            storage.save_config(AppConfig(source_mode="llama_cpp"))
             mode = stat.S_IMODE(cfg_path.stat().st_mode)
             self.assertEqual(mode, 0o600)
 
@@ -33,25 +33,32 @@ class TestStorageSecurity(unittest.TestCase):
             self.assertEqual(backup.read_text(encoding="utf-8"), "{broken json!!!")
             self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
 
-    def test_from_dict_isolates_invalid_field_types(self) -> None:
+    def test_from_dict_isolates_invalid_field_types_and_legacy_modes(self) -> None:
         cfg = AppConfig.from_dict(
             {
                 "interval_minutes": "not-an-int",
                 "source_mode": "llama_cpp",
                 "enabled": "false",
                 "notify_urgency": "critical",
-                "ollama_model": 12345,
                 "gguf_threads": True,
+                "pool_target_per_slot": 99,
+                "pool_min_battery_pct": -5,
             }
         )
         # Valid fields preserved despite unrelated bad fields
         self.assertEqual(cfg.source_mode, "llama_cpp")
         self.assertFalse(cfg.enabled)
-        # Bad fields gracefully fall back to defaults
+        # Bad fields gracefully fall back to defaults or clamp to bounds
         self.assertEqual(cfg.interval_minutes, 30)
         self.assertEqual(cfg.notify_urgency, "normal")
-        self.assertEqual(cfg.ollama_model, "deskocrates")
         self.assertEqual(cfg.gguf_threads, 0)
+        self.assertEqual(cfg.pool_target_per_slot, 15)
+        self.assertEqual(cfg.pool_min_battery_pct, 0)
+
+        # Legacy removed source modes fall back safely to offline
+        for legacy in ("ollama", "openai_compat"):
+            legacy_cfg = AppConfig.from_dict({"source_mode": legacy})
+            self.assertEqual(legacy_cfg.source_mode, "offline")
 
     def test_sqlite_uses_wal_mode_and_created_at_index(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

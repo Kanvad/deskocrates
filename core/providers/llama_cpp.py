@@ -14,7 +14,7 @@ from core.models import ContextSnapshot, QuoteResult
 from core.providers.base import (
     ProviderError,
     QuoteProvider,
-    build_compact_merged_prompt,
+    build_prompt,
 )
 
 APP_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -384,7 +384,7 @@ class LlamaCppProvider(QuoteProvider):
         if model is None:
             raise ProviderError("gguf_model_missing: không tìm thấy tệp model .gguf")
 
-        prompt = build_compact_merged_prompt(context, retry_hint=retry_hint, max_recent=1)
+        prompt = build_prompt(context, retry_hint=retry_hint, max_recent=1)
         cache_path = (
             resolve_prompt_cache_path(model, self.ctx_size) if self.use_prompt_cache else None
         )

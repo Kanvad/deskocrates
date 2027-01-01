@@ -24,34 +24,25 @@ class QuoteOrchestrator:
         arc_engine: ArcEngine | None = None,
         quality_gate: QualityGate | None = None,
         ai_provider_factory: Callable[[AppConfig], QuoteProvider | None] | None = None,
-        session_start: datetime | None = None,
     ) -> None:
         self.storage = storage
         self.arc_engine = arc_engine or ArcEngine(storage)
         self.offline_provider = OfflineArcProvider(self.arc_engine)
         self.quality_gate = quality_gate or QualityGate()
         self.ai_provider_factory = ai_provider_factory
-        self.session_start = session_start or datetime.now()
-        self._last_activity_at: datetime = self.session_start
 
-    def _refresh_session_start(self, now: datetime) -> None:
-        """Reset session timer on a new calendar day or after a >4h sleep/idle gap."""
-        gap_seconds = (now - self._last_activity_at).total_seconds()
-        if now.date() != self.session_start.date() or gap_seconds > 4 * 3600:
-            self.session_start = now
-        self._last_activity_at = now
-
-    def build_current_context(self, now: datetime | None = None) -> ContextSnapshot:
+    def build_current_context(
+        self,
+        now: datetime | None = None,
+        time_slot: str | None = None,
+    ) -> ContextSnapshot:
         ts = now or datetime.now()
-        self._refresh_session_start(ts)
         recent_records = self.storage.get_recent_quotes(limit=30)
         recent_texts = [r.text for r in recent_records]
-        today_count = self.storage.get_today_count(ts)
         return build_context(
             now=ts,
-            session_start=self.session_start,
-            today_count=today_count,
             recent_quotes=recent_texts,
+            time_slot=time_slot,
         )
 
     def _try_ai_provider(

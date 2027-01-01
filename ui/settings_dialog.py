@@ -24,7 +24,6 @@ from PyQt6.QtWidgets import (
 )
 
 from core.models import AppConfig
-from core.providers.base import ProviderError, validate_http_url
 from core.providers.llama_cpp import (
     default_cpu_threads,
     detect_physical_cpu_cores,
@@ -38,9 +37,7 @@ _HHMM_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 SOURCE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("offline", "Offline Mạch (mặc định, 0ms)"),
-    ("llama_cpp", "AI Nội bộ GGUF (nhúng sẵn, không cần Ollama)"),
-    ("ollama", "Ollama Local (Hybrid, tự xả RAM)"),
-    ("openai_compat", "API chuẩn OpenAI (Hybrid)"),
+    ("llama_cpp", "AI Nội bộ GGUF (100% offline, không cần server)"),
 )
 
 URGENCY_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -148,27 +145,6 @@ class SettingsDialog(QDialog):
         self.gguf_status_label.setWordWrap(True)
         source_form.addRow("Trạng thái GGUF:", self.gguf_status_label)
 
-        self.ollama_url_edit = QLineEdit(self._config.ollama_url)
-        source_form.addRow("Ollama URL:", self.ollama_url_edit)
-
-        self.ollama_model_edit = QLineEdit(self._config.ollama_model)
-        source_form.addRow("Tên model Ollama:", self.ollama_model_edit)
-
-        self.ollama_keep_alive_edit = QLineEdit(self._config.ollama_keep_alive)
-        self.ollama_keep_alive_edit.setPlaceholderText("10s")
-        source_form.addRow("Ollama keep_alive:", self.ollama_keep_alive_edit)
-
-        self.api_url_edit = QLineEdit(self._config.api_base_url)
-        source_form.addRow("API Base URL:", self.api_url_edit)
-
-        self.api_model_edit = QLineEdit(self._config.api_model)
-        source_form.addRow("API Model:", self.api_model_edit)
-
-        self.api_key_edit = QLineEdit(self._config.api_key)
-        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("Nhập API key nếu dùng chế độ API")
-        source_form.addRow("API Key:", self.api_key_edit)
-
         root_layout.addWidget(source_box)
 
         buttons = QDialogButtonBox(
@@ -206,18 +182,10 @@ class SettingsDialog(QDialog):
     def _update_field_states(self) -> None:
         mode = self.source_combo.currentData()
         gguf_on = mode == "llama_cpp"
-        ollama_on = mode == "ollama"
-        api_on = mode == "openai_compat"
         self.gguf_path_edit.setEnabled(gguf_on)
         self.gguf_browse_btn.setEnabled(gguf_on)
         self.gguf_threads_spin.setEnabled(gguf_on)
         self.gguf_status_label.setEnabled(gguf_on)
-        self.ollama_url_edit.setEnabled(ollama_on)
-        self.ollama_model_edit.setEnabled(ollama_on)
-        self.ollama_keep_alive_edit.setEnabled(ollama_on)
-        self.api_url_edit.setEnabled(api_on)
-        self.api_model_edit.setEnabled(api_on)
-        self.api_key_edit.setEnabled(api_on)
         self._refresh_gguf_status()
 
     def _on_accept(self) -> None:
@@ -232,30 +200,6 @@ class SettingsDialog(QDialog):
             return
 
         source_mode = str(self.source_combo.currentData() or "offline")
-        ollama_url = self.ollama_url_edit.text().strip() or "http://127.0.0.1:11434"
-        api_base_url = self.api_url_edit.text().strip()
-
-        if source_mode == "ollama":
-            try:
-                validate_http_url(ollama_url)
-            except ProviderError:
-                QMessageBox.warning(
-                    self,
-                    "Ollama URL không hợp lệ",
-                    "Ollama URL phải bắt đầu bằng http:// hoặc https://.",
-                )
-                return
-
-        if source_mode == "openai_compat":
-            try:
-                validate_http_url(api_base_url)
-            except ProviderError:
-                QMessageBox.warning(
-                    self,
-                    "API Base URL không hợp lệ",
-                    "API Base URL phải bắt đầu bằng http:// hoặc https://.",
-                )
-                return
 
         self._config.interval_minutes = int(self.interval_spin.value())
         self._config.notify_timeout_ms = int(self.timeout_spin.value()) * 1000
@@ -266,12 +210,6 @@ class SettingsDialog(QDialog):
         self._config.source_mode = source_mode
         self._config.gguf_model_path = self.gguf_path_edit.text().strip()
         self._config.gguf_threads = int(self.gguf_threads_spin.value())
-        self._config.ollama_url = ollama_url
-        self._config.ollama_model = self.ollama_model_edit.text().strip() or "deskocrates"
-        self._config.ollama_keep_alive = self.ollama_keep_alive_edit.text().strip() or "10s"
-        self._config.api_base_url = api_base_url
-        self._config.api_model = self.api_model_edit.text().strip()
-        self._config.api_key = self.api_key_edit.text().strip()
 
         try:
             set_autostart_enabled(self.autostart_check.isChecked(), self._app_root)

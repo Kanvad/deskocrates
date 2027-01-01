@@ -1,4 +1,4 @@
-"""Unit tests for QuoteOrchestrator, QualityGate retries, Ollama payload, and fallback."""
+"""Unit tests for QuoteOrchestrator, QualityGate retries, and fallback."""
 
 from __future__ import annotations
 
@@ -8,11 +8,9 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from core.context import build_context
 from core.models import AppConfig, ContextSnapshot, QuoteResult
 from core.orchestrator import QuoteOrchestrator
 from core.providers.base import ProviderError, QuoteProvider
-from core.providers.ollama import OllamaProvider
 from core.storage import Storage
 
 
@@ -44,20 +42,6 @@ class _StubProvider(QuoteProvider):
 
 
 class TestOrchestrator(unittest.TestCase):
-    def test_ollama_payload_includes_keep_alive(self) -> None:
-        provider = OllamaProvider(model="deskocrates", keep_alive="10s")
-        now = datetime(2026, 12, 31, 15, 0)
-        ctx = build_context(now=now, session_start=now, today_count=1, recent_quotes=["Câu trước đó."])
-        payload = provider.build_payload(ctx)
-        self.assertEqual(payload["model"], "deskocrates")
-        self.assertEqual(payload["keep_alive"], "10s")
-        self.assertFalse(payload["stream"])
-        options = payload["options"]
-        self.assertIsInstance(options, dict)
-        self.assertEqual(options["num_ctx"], 512)
-        self.assertEqual(options["num_predict"], 80)
-        self.assertEqual(options["stop"], ["\n"])
-
     def test_hybrid_retries_cliche_then_accepts_good_quote(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             storage = Storage(
@@ -74,7 +58,7 @@ class TestOrchestrator(unittest.TestCase):
                 storage=storage,
                 ai_provider_factory=lambda _cfg: stub,
             )
-            cfg = AppConfig(source_mode="ollama")
+            cfg = AppConfig(source_mode="llama_cpp")
             quote = orch.generate_next(config=cfg, now=datetime(2026, 12, 31, 15, 10))
             self.assertEqual(stub.calls, 2)
             self.assertEqual(quote.source, "stub_ai")
@@ -87,15 +71,15 @@ class TestOrchestrator(unittest.TestCase):
                 db_path=Path(tmp) / "history.db",
                 config_path=Path(tmp) / "config.json",
             )
-            stub = _StubProvider([ProviderError("ollama_unreachable")])
+            stub = _StubProvider([ProviderError("gguf_model_missing")])
             orch = QuoteOrchestrator(
                 storage=storage,
                 ai_provider_factory=lambda _cfg: stub,
             )
-            cfg = AppConfig(source_mode="ollama")
+            cfg = AppConfig(source_mode="llama_cpp")
             quote = orch.generate_next(config=cfg, now=datetime(2026, 12, 31, 9, 30))
             self.assertEqual(quote.source, "offline_arc")
-            self.assertEqual(quote.fallback_reason, "ollama_unreachable")
+            self.assertEqual(quote.fallback_reason, "gguf_model_missing")
             self.assertEqual(quote.time_slot, "morning")
             self.assertEqual(len(storage.get_recent_quotes()), 1)
 

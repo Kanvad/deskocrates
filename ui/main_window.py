@@ -34,8 +34,6 @@ from ui.tray import TrayController
 SOURCE_LABELS: dict[str, str] = {
     "offline": "Offline Mạch",
     "llama_cpp": "AI Nội bộ (GGUF)",
-    "ollama": "Ollama Local",
-    "openai_compat": "API Online",
 }
 
 

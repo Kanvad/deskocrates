@@ -1,15 +1,12 @@
-"""Unit tests for HTTP AI providers and LlamaCppProvider lifecycle/flags."""
+"""Unit tests for LlamaCppProvider lifecycle, flags, and error recovery."""
 
 from __future__ import annotations
 
-import io
-import json
 import os
 import stat
 import tempfile
 import threading
 import unittest
-import urllib.error
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -17,89 +14,11 @@ from unittest.mock import patch
 from core.context import build_context
 from core.providers.base import ProviderError
 from core.providers.llama_cpp import LlamaCppProvider
-from core.providers.ollama import OllamaProvider
-from core.providers.openai_compat import OpenAICompatibleProvider
-
-
-class _FakeHTTPResponse:
-    def __init__(self, payload: dict[str, object]) -> None:
-        self._data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-
-    def read(self) -> bytes:
-        return self._data
-
-    def __enter__(self) -> "_FakeHTTPResponse":
-        return self
-
-    def __exit__(self, *args: object) -> None:
-        return None
 
 
 def _make_context():
     now = datetime(2026, 12, 31, 15, 0)
-    return build_context(now=now, session_start=now, today_count=0, recent_quotes=[])
-
-
-class TestHttpProviders(unittest.TestCase):
-    def test_ollama_rejects_file_url_scheme(self) -> None:
-        provider = OllamaProvider(base_url="file:///etc/passwd")
-        with self.assertRaises(ProviderError) as ctx:
-            provider.generate(_make_context())
-        self.assertIn("invalid_url_scheme", str(ctx.exception))
-
-    def test_openai_compat_rejects_file_url_scheme(self) -> None:
-        provider = OpenAICompatibleProvider(
-            base_url="file:///etc/passwd",
-            model="gpt-test",
-            api_key="secret",
-        )
-        with self.assertRaises(ProviderError) as ctx:
-            provider.generate(_make_context())
-        self.assertIn("invalid_url_scheme", str(ctx.exception))
-
-    def test_ollama_generate_success(self) -> None:
-        provider = OllamaProvider(base_url="http://127.0.0.1:11434", model="deskocrates")
-        fake_resp = _FakeHTTPResponse(
-            {"message": {"content": "Chiều xuống rồi, não đã chuyển sang chế độ tiết kiệm điện hoàn toàn."}}
-        )
-        with patch("urllib.request.urlopen", return_value=fake_resp):
-            quote = provider.generate(_make_context())
-        self.assertEqual(quote.source, "ollama:deskocrates")
-        self.assertIn("tiết kiệm điện", quote.text)
-
-    def test_openai_compat_generate_success_and_http_error(self) -> None:
-        provider = OpenAICompatibleProvider(
-            base_url="https://example.com/v1",
-            model="test-model",
-            api_key="sk-test",
-        )
-        fake_resp = _FakeHTTPResponse(
-            {
-                "choices": [
-                    {
-                        "message": {
-                            "content": "Mở mười tab buổi sáng chỉ để tạo cảm giác mình đang bận rộn thật."
-                        }
-                    }
-                ]
-            }
-        )
-        with patch("urllib.request.urlopen", return_value=fake_resp):
-            quote = provider.generate(_make_context())
-        self.assertEqual(quote.source, "api:test-model")
-        self.assertIn("mười tab", quote.text)
-
-        err = urllib.error.HTTPError(
-            url="https://example.com/v1/chat/completions",
-            code=429,
-            msg="Too Many Requests",
-            hdrs=None,  # type: ignore[arg-type]
-            fp=io.BytesIO(b""),
-        )
-        with patch("urllib.request.urlopen", side_effect=err):
-            with self.assertRaises(ProviderError) as ctx:
-                provider.generate(_make_context())
-        self.assertEqual(str(ctx.exception), "api_http_429")
+    return build_context(now=now, recent_quotes=[])
 
 
 class TestLlamaCppLifecycle(unittest.TestCase):

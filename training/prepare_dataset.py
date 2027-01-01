@@ -15,7 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.arc_engine import DEFAULT_ARCS_PATH, load_arcs
-from core.context import DAY_OF_WEEK_VI, TIME_SLOTS, VOICE_PROFILES
+from core.context import TIME_SLOTS, VOICE_PROFILES
 from core.models import Arc
 from core.providers.base import SYSTEM_PROMPT
 
@@ -23,8 +23,7 @@ NEXT_SLOT_MAP: dict[str, str] = {
     "morning": "noon",
     "noon": "afternoon",
     "afternoon": "evening",
-    "evening": "late_night",
-    "late_night": "morning",
+    "evening": "morning",
 }
 
 # Schema-demo rejected examples grouped by failure mode for DPO dataset authoring.
@@ -37,9 +36,10 @@ DPO_REJECTED_BY_CATEGORY: dict[str, tuple[str, ...]] = {
         "Hãy sống trọn từng khoảnh khắc và nỗ lực sẽ được đền đáp xứng đáng trong tương lai.",
     ),
     "wrong_slot": (
-        "Đêm đã rất khuya rồi, hãy tắt đèn đi ngủ sớm để ngày mai tỉnh táo làm việc tốt hơn nhé.",
+        "Buổi tối đã muộn rồi, hãy tắt máy tính đi ngủ sớm để ngày mai tỉnh táo làm việc tốt hơn nhé.",
         "Bữa trưa vừa xong khiến mí mắt nặng trĩu, thôi cứ úp mặt xuống bàn ngủ một giấc ngắn đã.",
         "Buổi sáng mới bắt đầu, hãy uống ngay ly cà phê thật đậm để chinh phục toàn bộ danh sách việc.",
+        "Chiều sắp hết giờ làm rồi, hãy hoàn thành nốt báo cáo để tối về nghỉ ngơi thoải mái nhé.",
     ),
     "machine_translation": (
         "Trong một thế giới nơi mà sự bận rộn là điều hiển nhiên, chúng ta nên tìm thấy sự bình yên bên trong chính mình.",
@@ -56,8 +56,6 @@ DPO_REJECTED_BY_CATEGORY: dict[str, tuple[str, ...]] = {
 
 def _format_user_turn(
     time_slot: str,
-    day_vi: str,
-    session_minutes: int,
     prior_quotes: list[str],
     turn_kind: str,
 ) -> str:
@@ -65,7 +63,6 @@ def _format_user_turn(
     lines = [
         f"Khung giờ: {voice.label} ({time_slot}).",
         f"Giọng điệu bắt buộc: {voice.style_instructions}",
-        f"Ngày: {day_vi}. Thời lượng ngồi máy: {session_minutes} phút.",
     ]
     if prior_quotes:
         lines.append("Các câu gần nhất (mới nhất ở cuối):")
@@ -90,22 +87,18 @@ def build_records_from_arcs(
     seed: int = 42,
     include_transitions: bool = True,
 ) -> list[dict[str, Any]]:
-    rng = random.Random(seed)
+    del seed
     records: list[dict[str, Any]] = []
     arcs_by_slot: dict[str, list[Arc]] = {slot: [] for slot in TIME_SLOTS}
     for arc in arcs:
         arcs_by_slot.setdefault(arc.time_slot, []).append(arc)
 
     for arc in arcs:
-        day_vi = rng.choice(DAY_OF_WEEK_VI)
-        base_minutes = rng.choice((15, 30, 60, 90, 120, 180))
         for idx, beat in enumerate(arc.beats):
-            prior = list(arc.beats[max(0, idx - 3) : idx])
+            prior = list(arc.beats[max(0, idx - 1) : idx])
             turn_kind = "opening" if idx == 0 else "continuation"
             user_prompt = _format_user_turn(
                 time_slot=arc.time_slot,
-                day_vi=day_vi,
-                session_minutes=base_minutes + idx * 30,
                 prior_quotes=prior,
                 turn_kind=turn_kind,
             )
@@ -134,11 +127,8 @@ def build_records_from_arcs(
                 continue
             for idx, dst_arc in enumerate(dst_arcs):
                 src_arc = src_arcs[idx % len(src_arcs)]
-                day_vi = rng.choice(DAY_OF_WEEK_VI)
                 user_prompt = _format_user_turn(
                     time_slot=next_slot,
-                    day_vi=day_vi,
-                    session_minutes=rng.choice((90, 150, 210, 270)),
                     prior_quotes=[src_arc.beats[-1]],
                     turn_kind="transition",
                 )

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from core.context import build_context
 from core.models import AppConfig
-from core.providers.base import ProviderError, build_compact_merged_prompt
+from core.providers.base import ProviderError, build_prompt
 from core.providers.factory import create_ai_provider
 from core.providers.llama_cpp import (
     LlamaCppProvider,
@@ -37,22 +37,19 @@ class TestLlamaCppProvider(unittest.TestCase):
         provider = create_ai_provider(cfg)
         self.assertIsInstance(provider, LlamaCppProvider)
 
-    def test_compact_prompt_shares_static_prefix_across_calls_in_same_slot(self) -> None:
+    def test_unified_prompt_is_day_independent_and_shares_static_prefix(self) -> None:
         t1 = datetime(2027, 1, 1, 9, 0)
-        t2 = datetime(2027, 1, 1, 10, 30)
-        ctx1 = build_context(now=t1, session_start=t1, today_count=0, recent_quotes=[])
-        ctx2 = build_context(
-            now=t2,
-            session_start=t1,
-            today_count=3,
-            recent_quotes=["Câu một.", "Câu hai."],
-        )
-        p1 = build_compact_merged_prompt(ctx1)
-        p2 = build_compact_merged_prompt(ctx2)
-        lines1 = p1.splitlines()
-        lines2 = p2.splitlines()
-        # First 4 lines (system rule + slot + voice + weekday) must match 100% for KV cache reuse
-        self.assertEqual(lines1[:4], lines2[:4])
+        t2 = datetime(2027, 1, 4, 10, 30)  # Different weekday
+        ctx1 = build_context(now=t1, recent_quotes=[])
+        ctx2 = build_context(now=t2, recent_quotes=["Câu một.", "Câu hai."])
+        p1 = build_prompt(ctx1)
+        p2 = build_prompt(ctx2)
+        self.assertNotIn("Ngày:", p1)
+        self.assertNotIn("Thời lượng ngồi máy:", p1)
+        # Prefix up to the end of Giọng điệu bắt buộc must be 100% identical across days
+        prefix1 = p1.split("Hãy mở")[0]
+        prefix2 = p2.split("Các câu gần nhất")[0]
+        self.assertEqual(prefix1, prefix2)
         # Only most recent 1 quote should be included
         self.assertIn("Câu một.", p2)
         self.assertNotIn("Câu hai.", p2)
@@ -101,7 +98,7 @@ class TestLlamaCppProvider(unittest.TestCase):
                 use_prompt_cache=False,
             )
             now = datetime(2027, 1, 1, 15, 0)
-            ctx = build_context(now=now, session_start=now, today_count=0, recent_quotes=[])
+            ctx = build_context(now=now, recent_quotes=[])
             quote = provider.generate(ctx)
             self.assertEqual(quote.source, "llama_cpp:test.gguf")
             self.assertIn("chế độ chờ", quote.text)
@@ -119,7 +116,7 @@ class TestLlamaCppProvider(unittest.TestCase):
                 binary_path=fake_bin,
             )
             now = datetime(2027, 1, 1, 9, 0)
-            ctx = build_context(now=now, session_start=now, today_count=0, recent_quotes=[])
+            ctx = build_context(now=now, recent_quotes=[])
             with self.assertRaises(ProviderError):
                 provider.generate(ctx)
 

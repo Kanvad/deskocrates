@@ -12,7 +12,6 @@ TIME_SLOTS: tuple[str, ...] = (
     "noon",
     "afternoon",
     "evening",
-    "late_night",
 )
 
 VOICE_PROFILES: dict[str, VoiceProfile] = {
@@ -50,37 +49,17 @@ VOICE_PROFILES: dict[str, VoiceProfile] = {
         slot="evening",
         label="Buổi tối",
         notification_title="Triết lý buổi tối",
-        tone_summary="Thả lỏng, dí dỏm thân mật, phân vân giữa nghỉ ngơi và làm tiếp",
+        tone_summary="Thả lỏng, dí dỏm thân mật, pha chút trầm lắng cuối ngày",
         style_instructions=(
-            "Giọng thả lỏng, dí dỏm thân mật, nói về nghịch lý của sự rảnh rỗi buổi tối, "
-            "việc trì hoãn cả chuyện nghỉ ngơi và lời hứa ngủ sớm."
-        ),
-    ),
-    "late_night": VoiceProfile(
-        slot="late_night",
-        label="Đêm khuya",
-        notification_title="Triết lý đêm khuya",
-        tone_summary="Trầm lắng, sâu sắc bất ngờ rồi bẻ lái hóm hỉnh ở cuối câu",
-        style_instructions=(
-            "Giọng trầm lắng, mở đầu nghe sâu sắc như triết gia nửa đêm rồi bẻ lái nhẹ hóm hỉnh "
-            "ở vế cuối, tự biết mình sắp hối hận vào sáng mai."
+            "Giọng thả lỏng, dí dỏm thân mật, pha chút trầm lắng cuối ngày, nói về nghịch lý "
+            "của sự rảnh rỗi buổi tối, việc trì hoãn cả chuyện nghỉ ngơi và lời hứa ngủ sớm."
         ),
     ),
 }
 
-DAY_OF_WEEK_VI: tuple[str, ...] = (
-    "Thứ Hai",
-    "Thứ Ba",
-    "Thứ Tư",
-    "Thứ Năm",
-    "Thứ Sáu",
-    "Thứ Bảy",
-    "Chủ Nhật",
-)
-
 
 def resolve_time_slot(dt: datetime) -> str:
-    """Map local hour to one of five distinct mood/voice time slots."""
+    """Map local hour to one of four distinct mood/voice time slots."""
     hour = dt.hour
     if 5 <= hour < 11:
         return "morning"
@@ -88,9 +67,15 @@ def resolve_time_slot(dt: datetime) -> str:
         return "noon"
     if 14 <= hour < 18:
         return "afternoon"
-    if 18 <= hour < 22:
-        return "evening"
-    return "late_night"
+    return "evening"
+
+
+def next_time_slot(slot: str) -> str:
+    """Return the next time slot in the 4-slot daily cycle."""
+    if slot not in TIME_SLOTS:
+        return TIME_SLOTS[0]
+    idx = TIME_SLOTS.index(slot)
+    return TIME_SLOTS[(idx + 1) % len(TIME_SLOTS)]
 
 
 def _parse_hhmm(value: str, fallback: time) -> time:
@@ -120,23 +105,15 @@ def is_in_quiet_hours(dt: datetime, config: AppConfig) -> bool:
 
 def build_context(
     now: datetime,
-    session_start: datetime,
-    today_count: int,
-    recent_quotes: Sequence[str],
+    recent_quotes: Sequence[str] = (),
+    time_slot: str | None = None,
 ) -> ContextSnapshot:
-    """Assemble an automatic ContextSnapshot without requiring user input."""
-    slot = resolve_time_slot(now)
+    """Assemble an automatic, day-independent ContextSnapshot."""
+    slot = time_slot if time_slot in VOICE_PROFILES else resolve_time_slot(now)
     voice = VOICE_PROFILES[slot]
-    weekday_idx = now.weekday()
-    raw_minutes = int((now - session_start).total_seconds() // 60)
-    session_minutes = max(0, min(raw_minutes, 720))
     return ContextSnapshot(
         timestamp=now,
         time_slot=slot,
         voice=voice,
-        day_of_week_vi=DAY_OF_WEEK_VI[weekday_idx],
-        is_weekend=weekday_idx >= 5,
-        session_minutes=session_minutes,
-        today_count=max(0, today_count),
         recent_quotes=tuple(recent_quotes),
     )
