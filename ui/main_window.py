@@ -1,4 +1,4 @@
-"""Compact plain-text PyQt6 main window with background generation, timer, and history."""
+"""Compact plain-text PyQt6 main window with 0ms delivery and background Rolling Pool refill."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
 from core.context import VOICE_PROFILES, is_in_quiet_hours, resolve_time_slot
 from core.models import AppConfig, QuoteResult
 from core.orchestrator import QuoteOrchestrator
+from core.power import can_run_background_refill
 from core.storage import Storage
 from ui.notifier import send_desktop_notification
 from ui.settings_dialog import SettingsDialog
@@ -36,76 +37,79 @@ SOURCE_LABELS: dict[str, str] = {
     "llama_cpp": "AI Nội bộ (GGUF)",
 }
 
-
-class _QuoteWorker(QThread):
-    finished_quote = pyqtSignal(object)
-    failed_quote = pyqtSignal(str)
-
-    def __init__(
-        self,
-        orchestrator: QuoteOrchestrator,
-        config: AppConfig,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self._orchestrator = orchestrator
-        self._config = AppConfig.from_dict(config.to_dict())
-        self._cancel_event = threading.Event()
-
-    def cancel(self) -> None:
-        self._cancel_event.set()
-
-    def run(self) -> None:
-        try:
-            quote = self._orchestrator.generate_next(
-                config=self._config,
-                now=datetime.now(),
-                cancel_event=self._cancel_event,
-            )
-            if not self._cancel_event.is_set():
-                self.finished_quote.emit(quote)
-        except Exception as exc:  # noqa: BLE001
-            if not self._cancel_event.is_set():
-                self.failed_quote.emit(str(exc))
+REFILL_CHECK_INTERVAL_SECONDS = 30
+REFILL_ERROR_BACKOFF_SECONDS = 300
 
 
-class _PrefetchWorker(QThread):
-    finished_prefetch = pyqtSignal(object, str, str, int)
+class _PoolRefillWorker(QThread):
+    """Background worker that tops up the SQLite Rolling Pool without blocking the UI."""
+
+    finished_refill = pyqtSignal(int, str, int, bool)
 
     def __init__(
         self,
         orchestrator: QuoteOrchestrator,
         config: AppConfig,
-        time_slot: str,
         config_generation: int,
+        slot: str | None = None,
+        refill_all: bool = False,
+        manual: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._orchestrator = orchestrator
         self._config = AppConfig.from_dict(config.to_dict())
-        self.source_mode = self._config.source_mode
-        self.time_slot = time_slot
         self.config_generation = config_generation
+        self._slot = slot
+        self._refill_all = refill_all
+        self._manual = manual
         self._cancel_event = threading.Event()
 
     def cancel(self) -> None:
         self._cancel_event.set()
 
     def run(self) -> None:
+        total_added = 0
+        error_msg = ""
         try:
-            candidate = self._orchestrator.prefetch_ai_candidate(
-                config=self._config,
-                now=datetime.now(),
-                cancel_event=self._cancel_event,
-            )
-        except Exception:  # noqa: BLE001
-            candidate = None
+            if self._refill_all:
+                while not self._cancel_event.is_set():
+                    now = datetime.now()
+                    next_slot = self._orchestrator.select_slot_to_refill(
+                        config=self._config,
+                        now=now,
+                        force_full=True,
+                    )
+                    if next_slot is None:
+                        break
+                    added, err = self._orchestrator.refill_pool_slot(
+                        config=self._config,
+                        time_slot=next_slot,
+                        now=now,
+                        cancel_event=self._cancel_event,
+                    )
+                    total_added += added
+                    if err:
+                        error_msg = err
+                        break
+            else:
+                added, err = self._orchestrator.refill_pool_slot(
+                    config=self._config,
+                    time_slot=self._slot,
+                    now=datetime.now(),
+                    cancel_event=self._cancel_event,
+                )
+                total_added = added
+                error_msg = err or ""
+        except Exception as exc:  # noqa: BLE001
+            error_msg = str(exc)
+
         if not self._cancel_event.is_set():
-            self.finished_prefetch.emit(
-                candidate,
-                self.source_mode,
-                self.time_slot,
+            self.finished_refill.emit(
+                total_added,
+                error_msg,
                 self.config_generation,
+                self._manual,
             )
 
 
@@ -128,17 +132,14 @@ class MainWindow(QMainWindow):
 
         self._current_quote: QuoteResult | None = None
         self._favorites_only = False
-        self._worker: _QuoteWorker | None = None
-        self._prefetch_worker: _PrefetchWorker | None = None
-        self._prefetched_quote: QuoteResult | None = None
-        self._prefetched_mode: str = ""
+        self._refill_worker: _PoolRefillWorker | None = None
         self._config_generation: int = 0
-        self._consume_prefetch_on_finish = False
         self._quitting = False
-        self._next_fire_at: datetime = datetime.now() + timedelta(
-            minutes=self.config.interval_minutes
-        )
+
+        now = datetime.now()
+        self._next_fire_at: datetime = now + timedelta(minutes=self.config.interval_minutes)
         self._paused_remaining_seconds: int = self.config.interval_minutes * 60
+        self._next_refill_check_at: datetime = now + timedelta(seconds=3)
 
         self.setWindowTitle("Deskocrates")
         self.setMinimumSize(420, 540)
@@ -400,97 +401,135 @@ class MainWindow(QMainWindow):
         now = datetime.now()
         if self.config.enabled:
             remaining = self._remaining_seconds(now)
-            if (
-                0 < remaining <= 90
-                and self.config.source_mode != "offline"
-                and not is_in_quiet_hours(now, self.config)
-            ):
-                self._maybe_start_prefetch()
             if remaining <= 0:
                 self._reset_deadline(now)
                 if not is_in_quiet_hours(now, self.config):
                     self.trigger_quote(manual=False)
+
+            if (
+                self.config.source_mode == "llama_cpp"
+                and now >= self._next_refill_check_at
+                and not is_in_quiet_hours(now, self.config)
+            ):
+                self._next_refill_check_at = now + timedelta(
+                    seconds=REFILL_CHECK_INTERVAL_SECONDS
+                )
+                self._maybe_start_pool_refill(now=now)
+
         self._refresh_header_and_controls()
 
-    def _invalidate_prefetch(self) -> None:
-        self._prefetched_quote = None
-        self._prefetched_mode = ""
+    def _cancel_refill_worker(self) -> None:
+        if self._refill_worker is not None and self._refill_worker.isRunning():
+            self._refill_worker.cancel()
 
-    def _cancel_prefetch_worker(self) -> None:
-        if self._prefetch_worker is not None and self._prefetch_worker.isRunning():
-            self._prefetch_worker.cancel()
+    def _maybe_start_pool_refill(self, now: datetime | None = None) -> bool:
+        if self._quitting or not self.config.enabled or self.config.source_mode != "llama_cpp":
+            return False
+        if self._refill_worker is not None and self._refill_worker.isRunning():
+            return False
 
-    def _has_valid_prefetch(self, now: datetime) -> bool:
-        return (
-            self._prefetched_quote is not None
-            and self.config.source_mode != "offline"
-            and self._prefetched_mode == self.config.source_mode
-            and self._prefetched_quote.time_slot == resolve_time_slot(now)
-        )
+        ref = now or datetime.now()
+        if is_in_quiet_hours(ref, self.config):
+            return False
 
-    def _maybe_start_prefetch(self) -> None:
-        if self._quitting or not self.config.enabled or self.config.source_mode == "offline":
-            return
-        if self._worker is not None and self._worker.isRunning():
-            return
-        if self._prefetch_worker is not None and self._prefetch_worker.isRunning():
-            return
+        power_ok, _power_reason = can_run_background_refill(self.config.pool_min_battery_pct)
+        if not power_ok:
+            return False
 
-        now = datetime.now()
-        if is_in_quiet_hours(now, self.config):
-            return
-        remaining = self._remaining_seconds(now)
-        if not (0 < remaining <= 90):
-            return
-        if self._has_valid_prefetch(now):
-            return
-        # Drop stale buffer from a previous time slot before warming up a fresh one
-        self._invalidate_prefetch()
+        slot = self.orchestrator.select_slot_to_refill(config=self.config, now=ref)
+        if slot is None:
+            return False
 
-        slot = resolve_time_slot(now)
-        self._prefetch_worker = _PrefetchWorker(
-            self.orchestrator,
-            self.config,
-            time_slot=slot,
+        self._refill_worker = _PoolRefillWorker(
+            orchestrator=self.orchestrator,
+            config=self.config,
             config_generation=self._config_generation,
+            slot=slot,
+            refill_all=False,
+            manual=False,
             parent=self,
         )
-        self._prefetch_worker.finished_prefetch.connect(self._on_prefetch_finished)
-        self._prefetch_worker.start()
+        self._refill_worker.finished_refill.connect(self._on_pool_refill_finished)
+        self._refill_worker.start()
+        return True
 
-    def _on_prefetch_finished(
-        self,
-        candidate: object,
-        source_mode: str,
-        time_slot: str,
-        config_generation: int,
-    ) -> None:
-        now = datetime.now()
-        current_slot = resolve_time_slot(now)
-        is_current_config = (
-            config_generation == self._config_generation
-            and source_mode == self.config.source_mode
-            and time_slot == current_slot
-        )
-        valid_quote = (
-            candidate
-            if isinstance(candidate, QuoteResult) and is_current_config
-            else None
-        )
+    def start_manual_pool_refill(self, override_config: AppConfig | None = None) -> bool:
+        """Start a manual full-pool refill across all 4 slots (bypasses battery guard)."""
+        if self._quitting:
+            return False
+        if self._refill_worker is not None and self._refill_worker.isRunning():
+            self.status_label.setText("Kho câu AI đang được nạp ở nền...")
+            return False
 
-        if self._consume_prefetch_on_finish:
-            self._consume_prefetch_on_finish = False
-            if valid_quote is not None:
-                saved = self.orchestrator.commit_prefetched_quote(valid_quote, now=now)
-                self._on_quote_ready(saved)
+        cfg = AppConfig.from_dict((override_config or self.config).to_dict())
+        cfg.source_mode = "llama_cpp"
+
+        slot = self.orchestrator.select_slot_to_refill(
+            config=cfg,
+            now=datetime.now(),
+            force_full=True,
+        )
+        if slot is None:
+            if self.orchestrator.get_active_model_fingerprint(cfg) is None:
+                self.status_label.setText("Chưa tìm thấy tệp model .gguf để nạp kho câu AI.")
             else:
-                # Prefetch missed, stale, or failed quality gate; fall back via normal worker
-                self._start_direct_quote_worker()
+                self.status_label.setText("Kho câu AI cả 4 khung giờ đã đầy.")
+            return False
+
+        self._refill_worker = _PoolRefillWorker(
+            orchestrator=self.orchestrator,
+            config=cfg,
+            config_generation=self._config_generation,
+            slot=None,
+            refill_all=True,
+            manual=True,
+            parent=self,
+        )
+        self._refill_worker.finished_refill.connect(self._on_pool_refill_finished)
+        self._refill_worker.start()
+        self.status_label.setText("Đang nạp kho câu AI dự trữ ở nền...")
+        return True
+
+    def clear_quote_pool(self) -> int:
+        self._cancel_refill_worker()
+        removed = self.storage.clear_pool()
+        self.status_label.setText(f"Đã xóa {removed} câu chờ trong kho dự trữ AI.")
+        return removed
+
+    def _on_pool_refill_finished(
+        self,
+        added: int,
+        error_msg: str,
+        config_generation: int,
+        manual: bool,
+    ) -> None:
+        if config_generation != self._config_generation:
             return
 
-        if valid_quote is not None:
-            self._prefetched_quote = valid_quote
-            self._prefetched_mode = source_mode
+        now = datetime.now()
+        if error_msg and error_msg != "cancelled":
+            self._next_refill_check_at = now + timedelta(seconds=REFILL_ERROR_BACKOFF_SECONDS)
+            if manual:
+                if added > 0:
+                    self.status_label.setText(
+                        f"Đã nạp {added} câu AI mới trước khi dừng ({error_msg})."
+                    )
+                else:
+                    self.status_label.setText(f"Không thể nạp kho câu AI: {error_msg}")
+            return
+
+        if manual:
+            counts = self.orchestrator.get_pool_status(self.config, now=now)
+            total = sum(counts.values())
+            self.status_label.setText(
+                f"Đã nạp xong {added} câu AI mới (tổng kho dự trữ: {total} câu)."
+            )
+        elif added > 0:
+            counts = self.orchestrator.get_pool_status(self.config, now=now)
+            total = sum(counts.values())
+            self.status_label.setText(
+                f"Đã nạp nền thêm {added} câu AI (kho dự trữ hiện có {total} câu)."
+            )
 
     def set_interval_minutes(self, minutes: int) -> None:
         clamped = max(1, min(360, int(minutes)))
@@ -505,12 +544,14 @@ class MainWindow(QMainWindow):
         if self.config.enabled:
             self._paused_remaining_seconds = self._remaining_seconds(now)
             self.config.enabled = False
+            self._cancel_refill_worker()
         else:
             self.config.enabled = True
             rem = self._paused_remaining_seconds
             if rem <= 0:
                 rem = self.config.interval_minutes * 60
             self._next_fire_at = now + timedelta(seconds=rem)
+            self._next_refill_check_at = now + timedelta(seconds=3)
         self.storage.save_config(self.config)
         state_text = "đã bật lại" if self.config.enabled else "đã tạm dừng"
         self.status_label.setText(f"Hẹn giờ tự động {state_text}.")
@@ -521,51 +562,27 @@ class MainWindow(QMainWindow):
         self.config.source_mode = mode
         self.storage.save_config(self.config)
         self._config_generation += 1
-        self._cancel_prefetch_worker()
-        self._invalidate_prefetch()
-        self.status_label.setText(f"Đã chuyển nguồn sinh câu sang: {SOURCE_LABELS.get(mode, mode)}.")
-
-    def _start_direct_quote_worker(self) -> None:
-        self._worker = _QuoteWorker(self.orchestrator, self.config, parent=self)
-        self._worker.finished_quote.connect(self._on_quote_ready)
-        self._worker.failed_quote.connect(self._on_quote_error)
-        self._worker.start()
+        self._cancel_refill_worker()
+        self._next_refill_check_at = datetime.now() + timedelta(seconds=2)
+        self.status_label.setText(
+            f"Đã chuyển nguồn sinh câu sang: {SOURCE_LABELS.get(mode, mode)}."
+        )
+        if mode == "llama_cpp":
+            self._maybe_start_pool_refill()
 
     def trigger_quote(self, manual: bool = True) -> None:
-        if (self._worker is not None and self._worker.isRunning()) or self._consume_prefetch_on_finish:
-            return
-
-        if manual:
-            self._reset_deadline()
-
+        """Deliver a quote in 0ms from Rolling Pool (AI mode) or OfflineArcProvider."""
         now = datetime.now()
-        if self._has_valid_prefetch(now) and self._prefetched_quote is not None:
-            ready_quote = self._prefetched_quote
-            self._invalidate_prefetch()
-            saved = self.orchestrator.commit_prefetched_quote(ready_quote, now=now)
-            self._on_quote_ready(saved)
-            return
+        if manual:
+            self._reset_deadline(now)
 
-        self.trigger_btn.setEnabled(False)
-        self.trigger_btn.setText("Đang chuẩn bị câu...")
+        quote = self.orchestrator.generate_next(config=self.config, now=now)
+        self._on_quote_ready(quote)
 
-        if (
-            self._prefetch_worker is not None
-            and self._prefetch_worker.isRunning()
-            and self._prefetch_worker.config_generation == self._config_generation
-            and self._prefetch_worker.source_mode == self.config.source_mode
-            and self._prefetch_worker.time_slot == resolve_time_slot(now)
-        ):
-            # Attach to the in-flight background worker instead of spawning a second 1.6 GB model
-            self._consume_prefetch_on_finish = True
-            return
-
-        self._start_direct_quote_worker()
+        if self.config.source_mode == "llama_cpp":
+            self._maybe_start_pool_refill(now=now)
 
     def _on_quote_ready(self, quote: QuoteResult) -> None:
-        self.trigger_btn.setEnabled(True)
-        self.trigger_btn.setText("Bắn một câu ngay")
-
         self._display_quote(quote)
         ok, err = send_desktop_notification(quote, self.config)
 
@@ -578,7 +595,11 @@ class MainWindow(QMainWindow):
             )
 
         notes: list[str] = []
-        if quote.fallback_reason:
+        if quote.fallback_reason == "pool_empty_refilling":
+            notes.append("Kho câu AI đang nạp nền — tạm dùng Offline Mạch")
+        elif quote.fallback_reason == "gguf_model_missing":
+            notes.append("Chưa có tệp .gguf — tạm dùng Offline Mạch")
+        elif quote.fallback_reason:
             notes.append(f"Tự dự phòng Offline ({quote.fallback_reason})")
         if not ok and err:
             notes.append(f"notify-send lỗi: {err}")
@@ -587,11 +608,6 @@ class MainWindow(QMainWindow):
         recent = self.storage.get_recent_quotes(limit=40, favorites_only=self._favorites_only)
         self._render_history_list(recent)
         self._refresh_header_and_controls()
-
-    def _on_quote_error(self, message: str) -> None:
-        self.trigger_btn.setEnabled(True)
-        self.trigger_btn.setText("Bắn một câu ngay")
-        self.status_label.setText(f"Không thể sinh câu: {message}")
 
     def _toggle_current_favorite(self) -> None:
         if self._current_quote is None or self._current_quote.record_id is None:
@@ -623,9 +639,21 @@ class MainWindow(QMainWindow):
             self._display_quote(quote)
 
     def _open_settings(self) -> None:
-        dialog = SettingsDialog(self.config, self.app_root, parent=self)
+        dialog = SettingsDialog(
+            config=self.config,
+            app_root=self.app_root,
+            pool_counts_fn=lambda cfg: self.orchestrator.get_pool_status(cfg),
+            on_refill_now=self.start_manual_pool_refill,
+            on_clear_pool=self.clear_quote_pool,
+            parent=self,
+        )
         if dialog.exec() == SettingsDialog.DialogCode.Accepted:
             old_interval = self.config.interval_minutes
+            old_ai_key = (
+                self.config.source_mode,
+                self.config.gguf_model_path,
+                self.config.gguf_threads,
+            )
             self.config = dialog.result_config()
             self.storage.save_config(self.config)
             if self.config.interval_minutes != old_interval:
@@ -636,10 +664,18 @@ class MainWindow(QMainWindow):
                 self.source_combo.setCurrentIndex(idx)
                 self.source_combo.blockSignals(False)
             self.status_label.setText("Đã lưu cài đặt.")
-            self._config_generation += 1
-            self._cancel_prefetch_worker()
-            self._invalidate_prefetch()
+            new_ai_key = (
+                self.config.source_mode,
+                self.config.gguf_model_path,
+                self.config.gguf_threads,
+            )
+            if new_ai_key != old_ai_key or self.config.source_mode != "llama_cpp":
+                self._config_generation += 1
+                self._cancel_refill_worker()
+            self._next_refill_check_at = datetime.now() + timedelta(seconds=2)
             self._refresh_header_and_controls()
+            if self.config.source_mode == "llama_cpp":
+                self._maybe_start_pool_refill()
 
     def show_and_focus(self) -> None:
         self.showNormal()
@@ -657,12 +693,9 @@ class MainWindow(QMainWindow):
         self._quitting = True
         if hasattr(self, "_tick_timer"):
             self._tick_timer.stop()
-        for worker in (self._worker, self._prefetch_worker):
-            if worker is not None and worker.isRunning():
-                worker.cancel()
-        for worker in (self._worker, self._prefetch_worker):
-            if worker is not None and worker.isRunning():
-                worker.wait(5000)
+        if self._refill_worker is not None and self._refill_worker.isRunning():
+            self._refill_worker.cancel()
+            self._refill_worker.wait(5000)
 
     def quit_application(self) -> None:
         self._shutdown_workers()

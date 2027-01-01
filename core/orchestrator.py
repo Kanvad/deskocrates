@@ -295,23 +295,3 @@ class QuoteOrchestrator:
             added += 1
 
         return added, None
-
-    def prefetch_ai_candidate(
-        self,
-        config: AppConfig | None = None,
-        now: datetime | None = None,
-        cancel_event: threading.Event | None = None,
-    ) -> QuoteResult | None:
-        """Legacy helper removed in Step 3 UI migration."""
-        del config, now, cancel_event
-        return None
-
-    def commit_prefetched_quote(
-        self,
-        quote: QuoteResult,
-        now: datetime | None = None,
-    ) -> QuoteResult:
-        """Legacy helper removed in Step 3 UI migration."""
-        ts = now or datetime.now()
-        quote.created_at = ts.isoformat(timespec="seconds")
-        return self.storage.save_quote(quote)

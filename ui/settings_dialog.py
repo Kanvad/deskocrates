@@ -1,9 +1,10 @@
-"""Settings dialog for interval, quiet hours, autostart, and optional AI backends."""
+"""Settings dialog for interval, quiet hours, autostart, local GGUF AI, and Rolling Pool."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Callable
 
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -34,10 +35,9 @@ from ui.autostart import is_autostart_enabled, set_autostart_enabled
 
 _HHMM_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
-
 SOURCE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("offline", "Offline Mạch (mặc định, 0ms)"),
-    ("llama_cpp", "AI Nội bộ GGUF (100% offline, không cần server)"),
+    ("llama_cpp", "AI Nội bộ GGUF (100% offline, Rolling Pool)"),
 )
 
 URGENCY_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -47,19 +47,25 @@ URGENCY_OPTIONS: tuple[tuple[str, str], ...] = (
 
 
 class SettingsDialog(QDialog):
-    """Plain-text settings dialog synchronized with AppConfig and KDE autostart."""
+    """Plain-text settings dialog synchronized with AppConfig, Rolling Pool, and KDE autostart."""
 
     def __init__(
         self,
         config: AppConfig,
         app_root: Path,
+        pool_counts_fn: Callable[[AppConfig], dict[str, int]] | None = None,
+        on_refill_now: Callable[[AppConfig], bool] | None = None,
+        on_clear_pool: Callable[[], int] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Cài đặt - Deskocrates")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(450)
         self._app_root = app_root
         self._config = AppConfig.from_dict(config.to_dict())
+        self._pool_counts_fn = pool_counts_fn
+        self._on_refill_now = on_refill_now
+        self._on_clear_pool = on_clear_pool
 
         root_layout = QVBoxLayout(self)
 
@@ -105,8 +111,8 @@ class SettingsDialog(QDialog):
 
         root_layout.addWidget(general_box)
 
-        # --- Quote Source & AI ---
-        source_box = QGroupBox("Nguồn sinh câu (tự động dự phòng Offline nếu lỗi)")
+        # --- Local AI GGUF ---
+        source_box = QGroupBox("Nguồn sinh câu (100% offline, tự dự phòng Offline Mạch)")
         source_form = QFormLayout(source_box)
 
         self.source_combo = QComboBox()
@@ -123,8 +129,10 @@ class SettingsDialog(QDialog):
         gguf_row.setContentsMargins(0, 0, 0, 0)
         gguf_row.setSpacing(6)
         self.gguf_path_edit = QLineEdit(self._config.gguf_model_path)
-        self.gguf_path_edit.setPlaceholderText("Để trống để tự tìm cạnh AppImage hoặc ~/.local/share/deskocrates/models")
-        self.gguf_path_edit.textChanged.connect(self._refresh_gguf_status)
+        self.gguf_path_edit.setPlaceholderText(
+            "Để trống để tự tìm cạnh AppImage hoặc ~/.local/share/deskocrates/models"
+        )
+        self.gguf_path_edit.textChanged.connect(self._refresh_gguf_and_pool_status)
         self.gguf_browse_btn = QPushButton("Chọn...")
         self.gguf_browse_btn.clicked.connect(self._browse_gguf_file)
         gguf_row.addWidget(self.gguf_path_edit, 1)
@@ -147,6 +155,46 @@ class SettingsDialog(QDialog):
 
         root_layout.addWidget(source_box)
 
+        # --- Rolling Pool ---
+        pool_box = QGroupBox("Kho câu AI dự trữ (Rolling Pool — tự dọn sau 7 ngày)")
+        pool_form = QFormLayout(pool_box)
+
+        self.pool_counts_label = QLabel("")
+        self.pool_counts_label.setWordWrap(True)
+        pool_form.addRow("Câu sẵn theo khung giờ:", self.pool_counts_label)
+
+        self.pool_target_spin = QSpinBox()
+        self.pool_target_spin.setRange(2, 15)
+        self.pool_target_spin.setSuffix(" câu / khung giờ")
+        self.pool_target_spin.setValue(self._config.pool_target_per_slot)
+        pool_form.addRow("Số câu trữ mỗi khung giờ:", self.pool_target_spin)
+
+        self.pool_battery_spin = QSpinBox()
+        self.pool_battery_spin.setRange(0, 80)
+        self.pool_battery_spin.setSingleStep(5)
+        self.pool_battery_spin.setSuffix("%")
+        self.pool_battery_spin.setSpecialValueText("0% (luôn nạp, không giới hạn pin)")
+        self.pool_battery_spin.setValue(self._config.pool_min_battery_pct)
+        pool_form.addRow("Ngưỡng pin tự nạp nền:", self.pool_battery_spin)
+
+        pool_btn_widget = QWidget(self)
+        pool_btn_row = QHBoxLayout(pool_btn_widget)
+        pool_btn_row.setContentsMargins(0, 0, 0, 0)
+        pool_btn_row.setSpacing(8)
+        self.refill_now_btn = QPushButton("Nạp kho câu AI ngay")
+        self.refill_now_btn.clicked.connect(self._handle_refill_now)
+        self.clear_pool_btn = QPushButton("Xóa kho câu chờ")
+        self.clear_pool_btn.clicked.connect(self._handle_clear_pool)
+        pool_btn_row.addWidget(self.refill_now_btn)
+        pool_btn_row.addWidget(self.clear_pool_btn)
+        pool_form.addRow("Thao tác kho:", pool_btn_widget)
+
+        self.pool_action_label = QLabel("")
+        self.pool_action_label.setWordWrap(True)
+        pool_form.addRow("", self.pool_action_label)
+
+        root_layout.addWidget(pool_box)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
@@ -157,6 +205,16 @@ class SettingsDialog(QDialog):
         root_layout.addWidget(buttons)
 
         self._update_field_states()
+
+    def _build_preview_config(self) -> AppConfig:
+        preview = AppConfig.from_dict(self._config.to_dict())
+        preview.source_mode = str(self.source_combo.currentData() or "offline")
+        preview.gguf_model_path = self.gguf_path_edit.text().strip()
+        preview.gguf_threads = int(self.gguf_threads_spin.value())
+        preview.pool_target_per_slot = int(self.pool_target_spin.value())
+        preview.pool_low_watermark = min(preview.pool_low_watermark, preview.pool_target_per_slot)
+        preview.pool_min_battery_pct = int(self.pool_battery_spin.value())
+        return preview
 
     def _browse_gguf_file(self) -> None:
         start_dir = str(Path.home())
@@ -172,12 +230,23 @@ class SettingsDialog(QDialog):
         if selected:
             self.gguf_path_edit.setText(selected)
 
-    def _refresh_gguf_status(self) -> None:
+    def _refresh_gguf_and_pool_status(self) -> None:
         binary = resolve_llama_binary()
         model = resolve_gguf_model_path(self.gguf_path_edit.text().strip())
         bin_txt = f"Engine: {binary.name}" if binary else "Engine: chưa có bin/llama-completion"
         mod_txt = f"Model: {model.name}" if model else "Model: chưa tìm thấy tệp .gguf"
         self.gguf_status_label.setText(f"{bin_txt} | {mod_txt}")
+
+        if self._pool_counts_fn is not None:
+            counts = self._pool_counts_fn(self._build_preview_config())
+            self.pool_counts_label.setText(
+                f"Sáng: {counts.get('morning', 0)} | "
+                f"Trưa: {counts.get('noon', 0)} | "
+                f"Chiều: {counts.get('afternoon', 0)} | "
+                f"Tối: {counts.get('evening', 0)}"
+            )
+        else:
+            self.pool_counts_label.setText("Sáng: 0 | Trưa: 0 | Chiều: 0 | Tối: 0")
 
     def _update_field_states(self) -> None:
         mode = self.source_combo.currentData()
@@ -186,7 +255,32 @@ class SettingsDialog(QDialog):
         self.gguf_browse_btn.setEnabled(gguf_on)
         self.gguf_threads_spin.setEnabled(gguf_on)
         self.gguf_status_label.setEnabled(gguf_on)
-        self._refresh_gguf_status()
+        self.pool_target_spin.setEnabled(gguf_on)
+        self.pool_battery_spin.setEnabled(gguf_on)
+        self.refill_now_btn.setEnabled(gguf_on and self._on_refill_now is not None)
+        self.clear_pool_btn.setEnabled(self._on_clear_pool is not None)
+        self._refresh_gguf_and_pool_status()
+
+    def _handle_refill_now(self) -> None:
+        if self._on_refill_now is None:
+            return
+        started = self._on_refill_now(self._build_preview_config())
+        if started:
+            self.pool_action_label.setText(
+                "Đã bắt đầu nạp kho câu AI ở nền (bỏ qua ngưỡng pin)."
+            )
+        else:
+            self.pool_action_label.setText(
+                "Kho câu đã đầy, đang nạp sẵn hoặc chưa tìm thấy tệp model .gguf."
+            )
+        self._refresh_gguf_and_pool_status()
+
+    def _handle_clear_pool(self) -> None:
+        if self._on_clear_pool is None:
+            return
+        removed = self._on_clear_pool()
+        self.pool_action_label.setText(f"Đã xóa {removed} câu chờ khỏi kho dự trữ.")
+        self._refresh_gguf_and_pool_status()
 
     def _on_accept(self) -> None:
         quiet_start = self.quiet_start_edit.text().strip() or "23:00"
@@ -200,6 +294,7 @@ class SettingsDialog(QDialog):
             return
 
         source_mode = str(self.source_combo.currentData() or "offline")
+        pool_target = int(self.pool_target_spin.value())
 
         self._config.interval_minutes = int(self.interval_spin.value())
         self._config.notify_timeout_ms = int(self.timeout_spin.value()) * 1000
@@ -210,6 +305,9 @@ class SettingsDialog(QDialog):
         self._config.source_mode = source_mode
         self._config.gguf_model_path = self.gguf_path_edit.text().strip()
         self._config.gguf_threads = int(self.gguf_threads_spin.value())
+        self._config.pool_target_per_slot = pool_target
+        self._config.pool_low_watermark = min(self._config.pool_low_watermark, pool_target)
+        self._config.pool_min_battery_pct = int(self.pool_battery_spin.value())
 
         try:
             set_autostart_enabled(self.autostart_check.isChecked(), self._app_root)
