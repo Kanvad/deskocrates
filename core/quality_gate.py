@@ -56,8 +56,8 @@ _PREAMBLE_LINE_RE = re.compile(
     r"tất\s+nhiên\s+rồi|"
     r"đây\s+là\s+(?:một\s+)?câu|"
     r"xin\s+gửi|"
-    r"vâng[,!.]|"
-    r"ok[,!.]|"
+    r"vâng\s*[:\-–—]|"
+    r"ok\s*[:\-–—]|"
     r"here(?:'s| is)|"
     r"sure[,!:]|"
     r"certainly[,!:]|"
@@ -97,6 +97,15 @@ class QualityCheckResult:
     passed: bool
     reasons: tuple[str, ...]
     cleaned_text: str
+
+
+def _vietnamese_word_ratio(tokens: Sequence[str]) -> float:
+    """Return fraction of alphabetic tokens that contain Vietnamese diacritics."""
+    alpha_tokens = [tok for tok in tokens if any(ch.isalpha() for ch in tok)]
+    if not alpha_tokens:
+        return 0.0
+    vi_tokens = sum(1 for tok in alpha_tokens if _VI_DIACRITIC_RE.search(tok))
+    return vi_tokens / len(alpha_tokens)
 
 
 def _has_repeated_word_run(tokens: Sequence[str], min_run: int = 3) -> bool:
@@ -197,15 +206,16 @@ class QualityGate:
         if _EMOJI_RE.search(cleaned):
             reasons.append("contains_emoji")
 
+        words = tokenize(cleaned)
+
         if _FOREIGN_SCRIPT_RE.search(cleaned):
             reasons.append("foreign_script")
-        elif not _VI_DIACRITIC_RE.search(cleaned):
+        elif _vietnamese_word_ratio(words) < 0.35:
             reasons.append("not_vietnamese")
 
         if not cleaned.endswith(_VALID_ENDINGS):
             reasons.append("incomplete_sentence")
 
-        words = tokenize(cleaned)
         if len(words) < self.min_words:
             reasons.append(f"too_short:{len(words)}")
         elif len(words) > self.max_words:

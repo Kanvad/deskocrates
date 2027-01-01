@@ -67,6 +67,12 @@ class TestQualityGate(unittest.TestCase):
         self.assertFalse(eng.passed)
         self.assertIn("not_vietnamese", eng.reasons)
 
+        mixed = self.gate.check(
+            "Sometimes life is just endless boring meetings and một ly cà phê."
+        )
+        self.assertFalse(mixed.passed)
+        self.assertIn("not_vietnamese", mixed.reasons)
+
         cjk = self.gate.check("Buổi sáng tỉnh dậy nhìn thấy chữ 你好 trên màn hình thật kỳ lạ.")
         self.assertFalse(cjk.passed)
         self.assertIn("foreign_script", cjk.reasons)

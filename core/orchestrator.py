@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import threading
+from datetime import datetime
 from typing import Callable
 
 from core.arc_engine import ArcEngine

@@ -268,9 +268,9 @@ class LlamaCppProvider(QuoteProvider):
             "0.9",
             "--repeat-penalty",
             "1.15",
-            "-r",
-            "\n",
         ]
+        # Note: do NOT pass -r "\n" with -cnv --single-turn; chat templates such as
+        # Gemma-2 end with "<start_of_turn>model\n" and halt immediately with 0 tokens.
         if cache_path is not None:
             cmd.extend(["--prompt-cache", str(cache_path)])
         cmd.extend(["-p", prompt])

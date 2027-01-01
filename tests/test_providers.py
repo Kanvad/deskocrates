@@ -109,7 +109,7 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
         return path
 
-    def test_build_command_uses_ctx_512_and_stop_newline(self) -> None:
+    def test_build_command_uses_ctx_512_without_newline_stop(self) -> None:
         provider = LlamaCppProvider()
         cmd = provider.build_command(
             binary=Path("/tmp/llama-completion"),
@@ -120,8 +120,8 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         self.assertEqual(cmd[ctx_idx + 1], "512")
         n_idx = cmd.index("-n")
         self.assertEqual(cmd[n_idx + 1], "80")
-        r_idx = cmd.index("-r")
-        self.assertEqual(cmd[r_idx + 1], "\n")
+        # -r "\n" breaks -cnv chat templates ending in "<start_of_turn>model\n"
+        self.assertNotIn("-r", cmd)
 
     def test_cancel_event_stops_subprocess(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
