@@ -133,10 +133,13 @@ def main(argv: list[str] | None = None) -> int:
     from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
     from ui.main_window import MainWindow
+    from ui.theme import build_app_icon
     from ui.tray import TrayController
 
     app = QApplication(sys.argv)
     app.setApplicationName("Deskocrates")
+    app.setDesktopFileName("deskocrates")
+    app.setWindowIcon(build_app_icon(active=True))
     app.setQuitOnLastWindowClosed(False)
 
     tray: TrayController | None = None
