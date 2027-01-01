@@ -39,12 +39,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-dbus \
     python3-pip \
-    python3-pyqt6 \
     python3-venv \
     squashfs-tools \
     && rm -rf /var/lib/apt/lists/*
 
-# Ensure PyQt6 is importable even if dist-packages is preferred over pip wheels.
+# Ubuntu 22.04 does not ship python3-pyqt6 in apt; install PyQt6 via pip.
+RUN python3 -m pip install --no-cache-dir PyQt6
 WORKDIR /src
 
 CMD ["bash", "-c", "set -euo pipefail; bash packaging/appimage/build_llama_bin.sh --rebuild; python3 packaging/appimage/build_appimage.py --output dist/Deskocrates-x86_64.AppImage"]

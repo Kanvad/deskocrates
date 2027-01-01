@@ -133,11 +133,23 @@ def copy_clean_tree(src: Path, dst: Path) -> None:
     )
 
 
-def collect_ldd_dependencies(elf_paths: list[Path]) -> dict[str, Path]:
+def collect_ldd_dependencies(
+    elf_paths: list[Path],
+    extra_lib_dirs: list[Path] | None = None,
+) -> dict[str, Path]:
     """Recursively collect shared libraries required by all bundled ELF binaries/plugins."""
     queue: list[Path] = [p for p in elf_paths if p.is_file()]
     visited_elfs: set[Path] = set()
     resolved_libs: dict[str, Path] = {}
+
+    ldd_env = os.environ.copy()
+    if extra_lib_dirs:
+        valid_dirs = [str(d) for d in extra_lib_dirs if d.is_dir()]
+        if valid_dirs:
+            existing = ldd_env.get("LD_LIBRARY_PATH", "")
+            ldd_env["LD_LIBRARY_PATH"] = ":".join(
+                [*valid_dirs, existing] if existing else valid_dirs
+            )
 
     while queue:
         target = queue.pop()
@@ -151,6 +163,7 @@ def collect_ldd_dependencies(elf_paths: list[Path]) -> dict[str, Path]:
             check=False,
             capture_output=True,
             text=True,
+            env=ldd_env,
         )
         if proc.returncode != 0:
             continue
@@ -399,7 +412,8 @@ def assemble_appdir(appdir: Path, llama_bin: Path) -> None:
     elf_roots.extend(dst_stdlib.rglob("*.so.*"))
     elf_roots.extend(dst_plugins.rglob("*.so"))
 
-    deps = collect_ldd_dependencies(elf_roots)
+    qt_libs_dir = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.LibrariesPath))
+    deps = collect_ldd_dependencies(elf_roots, extra_lib_dirs=[qt_libs_dir])
     for soname, src_lib in sorted(deps.items()):
         dst_lib = usr_lib / soname
         if not dst_lib.exists():
