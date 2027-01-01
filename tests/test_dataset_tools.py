@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from core.arc_engine import load_arcs
+from training.migrate_dataset import migrate_dpo_records, migrate_sft_records
 from training.prepare_dataset import (
     build_dpo_seed,
     build_records_from_arcs,
@@ -158,6 +159,80 @@ class TestDatasetTools(unittest.TestCase):
         self.assertEqual(report.rejected_fixed_time, 1)
         self.assertEqual(report.sentence_counts.get(2), 1)
         self.assertEqual(report.short_quote_count, 1)
+
+    def test_migrate_legacy_records_drops_late_night_and_fixed_times(self) -> None:
+        legacy = [
+            {
+                "messages": [
+                    {"role": "system", "content": "old sys"},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Khung giờ: Buổi tối (evening).\n"
+                            "Giọng điệu bắt buộc: Giọng cũ.\n"
+                            "Ngày: Thứ Tư. Thời lượng ngồi máy: 180 phút.\n"
+                            "Các câu gần nhất (mới nhất ở cuối):\n"
+                            "- Câu một cũ.\n"
+                            "- Câu hai cũ không dính giờ.\n"
+                            "Hãy viết câu tiếp theo nối mạch tự nhiên với dòng suy nghĩ trên."
+                        ),
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Đặt điện thoại úp xuống bàn năm phút là cách nhanh nhất để chấm dứt ca làm thêm cho thuật toán.",
+                    },
+                ],
+                "meta": {"time_slot": "evening", "turn_kind": "continuation", "arc_id": "e1"},
+            },
+            {
+                "messages": [
+                    {"role": "system", "content": "old sys"},
+                    {"role": "user", "content": "Khung giờ: Đêm khuya (late_night).\nNgày: Thứ Hai."},
+                    {
+                        "role": "assistant",
+                        "content": "Càng muộn đầu óc lại càng hăng hái suy nghĩ chuyện lớn lao thay vì đi ngủ.",
+                    },
+                ],
+                "meta": {"time_slot": "late_night", "turn_kind": "opening", "arc_id": "ln1"},
+            },
+            {
+                "messages": [
+                    {"role": "system", "content": "old sys"},
+                    {"role": "user", "content": "Khung giờ: Buổi sáng (morning).\nNgày: Thứ Hai."},
+                    {
+                        "role": "assistant",
+                        "content": "Đúng chín giờ sáng thứ Hai ta mở hộp thư với khí thế cao ngút trời.",
+                    },
+                ],
+                "meta": {"time_slot": "morning", "turn_kind": "opening", "arc_id": "m1"},
+            },
+        ]
+        cleaned, stats = migrate_sft_records(legacy)
+        self.assertEqual(len(cleaned), 1)
+        self.assertEqual(stats["dropped_invalid_slot"], 1)
+        self.assertEqual(stats["dropped_fixed_time"], 1)
+        user_turn = cleaned[0]["messages"][1]["content"]
+        self.assertNotIn("Ngày:", user_turn)
+        self.assertEqual(user_turn.count("\n- "), 1)
+        self.assertIn("pha chút trầm lắng cuối ngày", user_turn)
+
+        dpo_legacy = [
+            {
+                "prompt": legacy[0]["messages"][:2],
+                "chosen": [legacy[0]["messages"][2]],
+                "rejected": [{"role": "assistant", "content": "Hãy cố lên nhé!"}],
+                "meta": legacy[0]["meta"],
+            },
+            {
+                "prompt": legacy[1]["messages"][:2],
+                "chosen": [legacy[1]["messages"][2]],
+                "rejected": [{"role": "assistant", "content": "Hãy cố lên nhé!"}],
+                "meta": legacy[1]["meta"],
+            },
+        ]
+        dpo_clean, dpo_stats = migrate_dpo_records(dpo_legacy)
+        self.assertEqual(len(dpo_clean), 1)
+        self.assertEqual(dpo_stats["dropped_invalid_slot"], 1)
 
     def test_colab_notebook_is_valid_json(self) -> None:
         nb_path = Path(__file__).resolve().parent.parent / "training" / "finetune_colab.ipynb"
