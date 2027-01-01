@@ -28,12 +28,31 @@ NEXT_SLOT_MAP: dict[str, str] = {
     "late_night": "morning",
 }
 
-DPO_SAMPLE_CLICHES: tuple[str, ...] = (
-    "Cuộc sống là một hành trình dài nên hãy cố lên và đừng bao giờ bỏ cuộc dù khó khăn đến đâu.",
-    "Mỗi ngày là một cơ hội mới để bạn tỏa sáng theo cách của bạn, hãy tin vào bản thân nhé.",
-    "Thất bại là mẹ thành công nên mọi chuyện rồi sẽ ổn, sau cơn mưa trời lại sáng thôi.",
-    "Hãy sống trọn từng khoảnh khắc và nỗ lực sẽ được đền đáp xứng đáng trong tương lai.",
-)
+# Schema-demo rejected examples grouped by failure mode for DPO dataset authoring.
+# Replace these with real model-generated negatives before running production DPO.
+DPO_REJECTED_BY_CATEGORY: dict[str, tuple[str, ...]] = {
+    "cliche": (
+        "Cuộc sống là một hành trình dài nên hãy cố lên và đừng bao giờ bỏ cuộc dù khó khăn đến đâu.",
+        "Mỗi ngày là một cơ hội mới để bạn tỏa sáng theo cách của bạn, hãy tin vào bản thân nhé.",
+        "Thất bại là mẹ thành công nên mọi chuyện rồi sẽ ổn, sau cơn mưa trời lại sáng thôi.",
+        "Hãy sống trọn từng khoảnh khắc và nỗ lực sẽ được đền đáp xứng đáng trong tương lai.",
+    ),
+    "wrong_slot": (
+        "Đêm đã rất khuya rồi, hãy tắt đèn đi ngủ sớm để ngày mai tỉnh táo làm việc tốt hơn nhé.",
+        "Bữa trưa vừa xong khiến mí mắt nặng trĩu, thôi cứ úp mặt xuống bàn ngủ một giấc ngắn đã.",
+        "Buổi sáng mới bắt đầu, hãy uống ngay ly cà phê thật đậm để chinh phục toàn bộ danh sách việc.",
+    ),
+    "machine_translation": (
+        "Trong một thế giới nơi mà sự bận rộn là điều hiển nhiên, chúng ta nên tìm thấy sự bình yên bên trong chính mình.",
+        "Hãy nhớ rằng thời gian là một tài nguyên quý giá mà một khi đã đi qua thì sẽ không bao giờ quay trở lại được nữa.",
+        "Việc duy trì một thái độ tích cực đối với các thử thách hàng ngày sẽ mang lại kết quả tuyệt vời cho tâm trí bạn.",
+    ),
+    "bad_format": (
+        "\"Câu triết lý hôm nay: Hãy hít thở sâu rồi tiếp tục bước tiếp.\"",
+        "Dưới đây là câu nói dành cho bạn:\n- Hôm nay làm việc chậm thôi nhưng đừng quên mỉm cười.",
+        "Câu triết lý: Đời người giống như một tách trà đắng, uống rồi sẽ thấy ngọt ngào hơn thôi ✨",
+    ),
+}
 
 
 def _format_user_turn(
@@ -144,20 +163,63 @@ def build_records_from_arcs(
 
 
 def build_dpo_seed(records: list[dict[str, Any]], seed: int = 42) -> list[dict[str, Any]]:
-    """Build example (prompt, chosen, rejected) pairs showing the exact DPO schema."""
+    """Build schema-demo (prompt, chosen, rejected) pairs across failure categories.
+
+    NOTE: This is a schema template only. For production DPO, replace rejected outputs
+    with actual sampled failures from the SFT checkpoint.
+    """
     rng = random.Random(seed)
+    categories = tuple(DPO_REJECTED_BY_CATEGORY.keys())
     pairs: list[dict[str, Any]] = []
-    for rec in records:
+    for idx, rec in enumerate(records):
         msgs = rec["messages"]
+        category = categories[idx % len(categories)]
+        rejected_text = rng.choice(DPO_REJECTED_BY_CATEGORY[category])
+        meta = dict(rec.get("meta", {}))
+        meta["dpo_schema_demo"] = True
+        meta["rejected_category"] = category
         pairs.append(
             {
                 "prompt": [msgs[0], msgs[1]],
                 "chosen": [msgs[2]],
-                "rejected": [{"role": "assistant", "content": rng.choice(DPO_SAMPLE_CLICHES)}],
-                "meta": rec.get("meta", {}),
+                "rejected": [{"role": "assistant", "content": rejected_text}],
+                "meta": meta,
             }
         )
     return pairs
+
+
+def _base_arc_group(rec: dict[str, Any], fallback_idx: int) -> str:
+    meta = rec.get("meta")
+    if isinstance(meta, dict):
+        arc_id = str(meta.get("arc_id", "")).strip()
+        if arc_id:
+            # Group transition records with their destination arc so no beat leaks across splits
+            return arc_id.split("__to__")[-1]
+    return f"__row_{fallback_idx}"
+
+
+def split_arcs_stratified(
+    arcs: list[Arc],
+    val_ratio: float = 0.1,
+    seed: int = 42,
+) -> tuple[list[Arc], list[Arc]]:
+    """Split Arc objects by time_slot so all beats of an arc stay in one split."""
+    rng = random.Random(seed)
+    by_slot: dict[str, list[Arc]] = {}
+    for arc in arcs:
+        by_slot.setdefault(arc.time_slot, []).append(arc)
+
+    train_arcs: list[Arc] = []
+    val_arcs: list[Arc] = []
+    for slot_arcs in by_slot.values():
+        items = list(slot_arcs)
+        rng.shuffle(items)
+        val_count = max(1, int(round(len(items) * val_ratio))) if len(items) > 1 else 0
+        val_arcs.extend(items[:val_count])
+        train_arcs.extend(items[val_count:])
+
+    return train_arcs, val_arcs
 
 
 def stratified_split(
@@ -165,20 +227,26 @@ def stratified_split(
     val_ratio: float = 0.1,
     seed: int = 42,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Group-stratified split by arc_id (0% arc leakage between train and val)."""
     rng = random.Random(seed)
-    by_slot: dict[str, list[dict[str, Any]]] = {}
-    for rec in records:
+    groups_by_slot: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for idx, rec in enumerate(records):
         slot = str(rec.get("meta", {}).get("time_slot", "unknown"))
-        by_slot.setdefault(slot, []).append(rec)
+        group_id = _base_arc_group(rec, idx)
+        groups_by_slot.setdefault(slot, {}).setdefault(group_id, []).append(rec)
 
     train: list[dict[str, Any]] = []
     val: list[dict[str, Any]] = []
-    for slot_records in by_slot.values():
-        items = list(slot_records)
-        rng.shuffle(items)
-        val_count = max(1, int(round(len(items) * val_ratio))) if len(items) > 1 else 0
-        val.extend(items[:val_count])
-        train.extend(items[val_count:])
+    for slot_groups in groups_by_slot.values():
+        group_ids = list(slot_groups.keys())
+        rng.shuffle(group_ids)
+        val_count = max(1, int(round(len(group_ids) * val_ratio))) if len(group_ids) > 1 else 0
+        val_ids = set(group_ids[:val_count])
+        for gid, grp_records in slot_groups.items():
+            if gid in val_ids:
+                val.extend(grp_records)
+            else:
+                train.extend(grp_records)
 
     rng.shuffle(train)
     rng.shuffle(val)
@@ -219,11 +287,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     arcs = load_arcs(args.arcs)
-    records = build_records_from_arcs(arcs, seed=args.seed, include_transitions=True)
+    train_arcs, val_arcs = split_arcs_stratified(arcs, val_ratio=args.val_ratio, seed=args.seed)
+    # Generate transitions strictly inside each split to guarantee 0% leakage.
+    train_rows = build_records_from_arcs(train_arcs, seed=args.seed, include_transitions=True)
+    val_rows = build_records_from_arcs(val_arcs, seed=args.seed + 1, include_transitions=True)
     if args.extra_jsonl:
-        records.extend(_load_extra_jsonl(args.extra_jsonl))
-
-    train_rows, val_rows = stratified_split(records, val_ratio=args.val_ratio, seed=args.seed)
+        extra_train, extra_val = stratified_split(
+            _load_extra_jsonl(args.extra_jsonl),
+            val_ratio=args.val_ratio,
+            seed=args.seed,
+        )
+        train_rows.extend(extra_train)
+        val_rows.extend(extra_val)
+    rng = random.Random(args.seed)
+    rng.shuffle(train_rows)
+    rng.shuffle(val_rows)
     dpo_rows = build_dpo_seed(train_rows, seed=args.seed)
 
     _write_jsonl(args.out_dir / "train.jsonl", train_rows)

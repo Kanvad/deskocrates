@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,7 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.context import TIME_SLOTS
-from core.quality_gate import QualityGate, text_similarity, tokenize
+from core.quality_gate import QualityGate, ngram_set, tokenize
 
 
 @dataclass
@@ -68,7 +68,9 @@ def validate_records(
 ) -> ValidationReport:
     gate = QualityGate(max_similarity=similarity_threshold)
     cleaned: list[dict[str, Any]] = []
-    accepted_texts: list[str] = []
+    accepted_lower: set[str] = set()
+    accepted_features: list[tuple[frozenset[str], frozenset[tuple[str, ...]]]] = []
+    bigram_index: dict[tuple[str, ...], list[int]] = defaultdict(list)
     prefix_counts: Counter[str] = Counter()
     slot_counts: dict[str, int] = {slot: 0 for slot in TIME_SLOTS}
     slot_counts["unknown"] = 0
@@ -100,17 +102,28 @@ def validate_records(
                 sample_errors.append(f"Line {idx}: quality({', '.join(base_verdict.reasons)})")
             continue
 
-        # Near-deduplication: keep opening/continuation targets unique;
-        # transitions intentionally reuse openers under a different cross-slot prompt.
+        # Near-deduplication using pre-computed unigram/bigram sets + bigram inverted index
         turn_kind = str((rec.get("meta") or {}).get("turn_kind", ""))
         cand = base_verdict.cleaned_text
         cand_lower = cand.lower()
+        cand_tokens = tokenize(cand)
+        cand_uni = frozenset(cand_tokens)
+        cand_bi = frozenset(ngram_set(cand_tokens, 2))
         is_dup = False
         if turn_kind != "transition":
-            for existing in accepted_texts:
-                if existing.lower() == cand_lower or text_similarity(cand, existing) >= similarity_threshold:
-                    is_dup = True
-                    break
+            if cand_lower in accepted_lower:
+                is_dup = True
+            else:
+                candidate_ids: set[int] = set()
+                for bg in cand_bi:
+                    candidate_ids.update(bigram_index.get(bg, ()))
+                for other_id in candidate_ids:
+                    other_uni, other_bi = accepted_features[other_id]
+                    uni_sim = len(cand_uni & other_uni) / max(1, len(cand_uni | other_uni))
+                    bi_sim = len(cand_bi & other_bi) / max(1, len(cand_bi | other_bi))
+                    if (0.45 * uni_sim + 0.55 * bi_sim) >= similarity_threshold:
+                        is_dup = True
+                        break
 
         if is_dup:
             rejected_duplicate += 1
@@ -119,13 +132,16 @@ def validate_records(
             continue
 
         if turn_kind != "transition":
-            accepted_texts.append(cand)
+            accepted_lower.add(cand_lower)
+            new_id = len(accepted_features)
+            accepted_features.append((cand_uni, cand_bi))
+            for bg in cand_bi:
+                bigram_index[bg].append(new_id)
         slot = _extract_slot(rec)
         slot_counts[slot] = slot_counts.get(slot, 0) + 1
 
-        tokens = tokenize(base_verdict.cleaned_text)
-        if len(tokens) >= 3:
-            prefix_counts[" ".join(tokens[:3])] += 1
+        if len(cand_tokens) >= 3:
+            prefix_counts[" ".join(cand_tokens[:3])] += 1
 
         new_rec = dict(rec)
         new_msgs = [dict(m) for m in rec["messages"]]
