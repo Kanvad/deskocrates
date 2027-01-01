@@ -6,7 +6,7 @@ from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
-from ui.theme import build_app_icon
+from ui.icons import build_app_icon
 
 
 def build_minimal_tray_icon(active: bool = True, busy: bool = False) -> QIcon:

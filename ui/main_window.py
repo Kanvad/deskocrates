@@ -38,15 +38,14 @@ from core.models import AppConfig, QuoteResult
 from core.orchestrator import QuoteOrchestrator
 from core.power import can_run_background_refill
 from core.storage import Storage
+from ui.icons import build_app_icon, render_icon
 from ui.notifier import send_desktop_notification
 from ui.refill_worker import PoolRefillWorker, compute_next_slot_boundary
 from ui.settings_dialog import SettingsDialog
+from ui.stylesheet import build_stylesheet
 from ui.theme import (
     SLOT_SHORT_LABELS,
-    build_app_icon,
-    build_stylesheet,
     derive_tokens,
-    render_icon,
     resolve_mono_font,
     resolve_quote_font,
 )

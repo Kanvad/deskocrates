@@ -18,17 +18,16 @@ from PyQt6.QtWidgets import QApplication
 from core.models import AppConfig, QuoteResult
 from core.orchestrator import QuoteOrchestrator
 from core.storage import Storage
+from ui.icons import build_app_icon, render_icon
 from ui.main_window import MainWindow, compute_next_slot_boundary
 from ui.settings_dialog import SettingsDialog
+from ui.stylesheet import build_stylesheet
 from ui.theme import (
     SLOT_ACCENTS,
     blend_colors,
-    build_app_icon,
-    build_stylesheet,
     clear_font_cache,
     derive_tokens,
     is_dark_palette,
-    render_icon,
     resolve_font_family,
     slot_accent,
 )
