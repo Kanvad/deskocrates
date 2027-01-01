@@ -5,12 +5,13 @@ from __future__ import annotations
 import random
 import tempfile
 import unittest
+from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.arc_engine import ArcEngine, load_arcs
 from core.context import TIME_SLOTS
-from core.quality_gate import QualityGate
+from core.quality_gate import QualityGate, ngram_set, tokenize
 from core.storage import Storage
 
 
@@ -20,19 +21,44 @@ class TestArcEngine(unittest.TestCase):
         self.assertGreaterEqual(len(arcs), 100)
         slots_count = {slot: 0 for slot in TIME_SLOTS}
         gate = QualityGate()
-        seen_texts: list[str] = []
+        seen_lower: set[str] = set()
+        seen_features: list[tuple[frozenset[str], frozenset[tuple[str, ...]]]] = []
+        bigram_index: dict[tuple[str, ...], list[int]] = defaultdict(list)
 
         for arc in arcs:
             self.assertIn(arc.time_slot, slots_count)
             slots_count[arc.time_slot] += 1
             self.assertGreaterEqual(len(arc.beats), 3)
             for beat in arc.beats:
-                verdict = gate.check(beat, recent_quotes=seen_texts)
+                verdict = gate.check(beat)
                 self.assertTrue(
                     verdict.passed,
                     f"Arc {arc.id} beat failed quality gate ({verdict.reasons}): {beat}",
                 )
-                seen_texts.append(verdict.cleaned_text)
+                cleaned = verdict.cleaned_text
+                lowered = cleaned.lower()
+                self.assertNotIn(lowered, seen_lower, f"Duplicate beat in {arc.id}: {beat}")
+                toks = tokenize(cleaned)
+                uni = frozenset(toks)
+                bi = frozenset(ngram_set(toks, 2))
+                candidates: set[int] = set()
+                for bg in bi:
+                    candidates.update(bigram_index.get(bg, ()))
+                for idx in candidates:
+                    other_uni, other_bi = seen_features[idx]
+                    uni_sim = len(uni & other_uni) / max(1, len(uni | other_uni))
+                    bi_sim = len(bi & other_bi) / max(1, len(bi | other_bi))
+                    sim = 0.45 * uni_sim + 0.55 * bi_sim
+                    self.assertLess(
+                        sim,
+                        gate.max_similarity,
+                        f"Arc {arc.id} beat too similar ({sim:.2f}): {beat}",
+                    )
+                seen_lower.add(lowered)
+                new_idx = len(seen_features)
+                seen_features.append((uni, bi))
+                for bg in bi:
+                    bigram_index[bg].append(new_idx)
 
         for slot, count in slots_count.items():
             self.assertGreaterEqual(count, 20, f"Time slot {slot} has fewer than 20 arcs")

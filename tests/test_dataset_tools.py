@@ -7,7 +7,12 @@ import unittest
 from pathlib import Path
 
 from core.arc_engine import load_arcs
-from training.prepare_dataset import build_dpo_seed, build_records_from_arcs, stratified_split
+from training.prepare_dataset import (
+    build_dpo_seed,
+    build_records_from_arcs,
+    split_arcs_stratified,
+    stratified_split,
+)
 from training.validate_dataset import validate_records
 
 
@@ -37,6 +42,24 @@ class TestDatasetTools(unittest.TestCase):
         self.assertEqual(len(dpo_pairs), len(train_rows))
         self.assertIn("chosen", dpo_pairs[0])
         self.assertIn("rejected", dpo_pairs[0])
+
+    def test_split_arcs_first_has_zero_src_or_dst_leakage(self) -> None:
+        arcs = load_arcs()
+        train_arcs, val_arcs = split_arcs_stratified(arcs, val_ratio=0.1, seed=42)
+        train_rows = build_records_from_arcs(train_arcs, seed=42, include_transitions=True)
+        val_rows = build_records_from_arcs(val_arcs, seed=43, include_transitions=True)
+
+        def _all_referenced_arc_ids(rows: list[dict]) -> set[str]:
+            ids: set[str] = set()
+            for r in rows:
+                for part in str(r["meta"]["arc_id"]).split("__to__"):
+                    ids.add(part)
+            return ids
+
+        self.assertFalse(_all_referenced_arc_ids(train_rows) & _all_referenced_arc_ids(val_rows))
+        train_texts = {r["messages"][-1]["content"] for r in train_rows}
+        val_texts = {r["messages"][-1]["content"] for r in val_rows}
+        self.assertFalse(train_texts & val_texts)
 
     def test_validator_rejects_cliches_and_near_duplicates(self) -> None:
         sample = [
