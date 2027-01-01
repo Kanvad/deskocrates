@@ -19,7 +19,6 @@ from core.context import DAY_OF_WEEK_VI, TIME_SLOTS, VOICE_PROFILES
 from core.models import Arc
 from core.providers.base import SYSTEM_PROMPT
 
-
 NEXT_SLOT_MAP: dict[str, str] = {
     "morning": "noon",
     "noon": "afternoon",

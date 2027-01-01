@@ -7,7 +7,6 @@ from typing import Sequence
 
 from core.models import AppConfig, ContextSnapshot, VoiceProfile
 
-
 TIME_SLOTS: tuple[str, ...] = (
     "morning",
     "noon",

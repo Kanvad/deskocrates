@@ -20,7 +20,6 @@ import sys
 import urllib.request
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 PKG_DIR = Path(__file__).resolve().parent
 APPIMAGETOOL_VERSION = "1.9.0"
@@ -325,8 +324,8 @@ def assemble_appdir(appdir: Path, llama_bin: Path) -> None:
             shutil.copy2(item, dst_stdlib / item.name)
 
     # 5. Selected site-packages: PyQt6 (core GUI/DBus modules only) + python-dbus
-    import PyQt6  # type: ignore[import-not-found]
     import dbus  # type: ignore[import-not-found]
+    import PyQt6  # type: ignore[import-not-found]
 
     dst_site = dst_stdlib / "site-packages"
     dst_pyqt = dst_site / "PyQt6"

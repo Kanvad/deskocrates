@@ -6,7 +6,6 @@ import os
 import sys
 from pathlib import Path
 
-
 AUTOSTART_FILENAME = "deskocrates.desktop"
 
 

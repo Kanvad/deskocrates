@@ -9,7 +9,6 @@ import subprocess
 
 from core.models import AppConfig, QuoteResult
 
-
 APP_DISPLAY_NAME = "Deskocrates"
 
 

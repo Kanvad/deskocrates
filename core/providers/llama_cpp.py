@@ -17,7 +17,6 @@ from core.providers.base import (
     build_compact_merged_prompt,
 )
 
-
 APP_ROOT = Path(__file__).resolve().parent.parent.parent
 MIN_TMPFS_FREE_BYTES = 96 * 1024 * 1024  # 96 MiB safety margin before writing KV cache
 

@@ -11,7 +11,6 @@ from core.context import VOICE_PROFILES
 from core.models import Arc, ArcState, QuoteResult
 from core.storage import Storage
 
-
 DEFAULT_ARCS_PATH = Path(__file__).resolve().parent.parent / "data" / "arcs_vi.json"
 
 

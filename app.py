@@ -17,7 +17,6 @@ from core.providers.factory import create_ai_provider
 from core.storage import Storage
 from ui.notifier import send_desktop_notification
 
-
 APP_ROOT = Path(__file__).resolve().parent
 
 

@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass
 from typing import Sequence
 
-
 CLICHE_PATTERNS: tuple[str, ...] = (
     "hãy cố lên",
     "đừng bỏ cuộc",

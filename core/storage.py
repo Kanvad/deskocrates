@@ -14,7 +14,6 @@ from typing import Iterator
 
 from core.models import AppConfig, ArcState, QuoteResult
 
-
 logger = logging.getLogger(__name__)
 APP_SLUG = "deskocrates"
 

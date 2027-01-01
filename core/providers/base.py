@@ -8,7 +8,6 @@ from urllib.parse import urlparse
 
 from core.models import ContextSnapshot, QuoteResult
 
-
 SYSTEM_PROMPT = (
     "Bạn là một người quan sát đời thường viết các câu triết lý ngắn bằng tiếng Việt, "
     "hài hước kiểu tỉnh bơ và thay đổi giọng điệu rõ rệt theo khung giờ trong ngày. "
