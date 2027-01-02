@@ -210,7 +210,9 @@ class LlamaCppProvider(QuoteProvider):
         model_path: str = "",
         binary_path: str | Path | None = None,
         threads: int = 0,
-        ctx_size: int = 512,
+        ctx_size: int = 768,
+        batch_size: int = 512,
+        ubatch_size: int = 256,
         n_predict: int = 80,
         timeout_seconds: float = 75.0,
         use_prompt_cache: bool = True,
@@ -219,9 +221,12 @@ class LlamaCppProvider(QuoteProvider):
         self.configured_binary_path = binary_path
         self.configured_threads = max(0, int(threads))
         self.ctx_size = max(128, int(ctx_size))
+        self.batch_size = max(64, min(self.ctx_size, int(batch_size)))
+        self.ubatch_size = max(64, min(self.batch_size, int(ubatch_size)))
         self.n_predict = max(24, int(n_predict))
         self.timeout_seconds = timeout_seconds
         self.use_prompt_cache = use_prompt_cache
+        self._use_modern_flags = True
 
     def resolve_threads(self) -> tuple[int, int]:
         if self.configured_threads > 0:
@@ -235,8 +240,10 @@ class LlamaCppProvider(QuoteProvider):
         model: Path,
         prompt: str,
         cache_path: Path | None = None,
+        include_modern_flags: bool | None = None,
     ) -> list[str]:
         gen_threads, batch_threads = self.resolve_threads()
+        modern = self._use_modern_flags if include_modern_flags is None else include_modern_flags
         cmd = [
             str(binary),
             "-m",
@@ -246,31 +253,53 @@ class LlamaCppProvider(QuoteProvider):
             "--no-display-prompt",
             "--simple-io",
             "--no-warmup",
-            "-c",
-            str(self.ctx_size),
-            "-b",
-            "128",
-            "-ub",
-            "128",
-            "-n",
-            str(self.n_predict),
-            "-t",
-            str(gen_threads),
-            "-tb",
-            str(batch_threads),
-            "--temp",
-            "0.85",
-            "--top-p",
-            "0.9",
-            "--repeat-penalty",
-            "1.15",
         ]
+        if modern:
+            # -fit off skips ~4s device-fit dry-run probe on CPU builds;
+            # --no-repack keeps weights in read-only OS mmap instead of duplicating ~1.6 GB in heap RAM;
+            # --prio -1 lowers worker thread priority so background refills never stutter desktop UI.
+            cmd.extend(["-fit", "off", "--no-repack", "--prio", "-1"])
+        cmd.extend(
+            [
+                "-c",
+                str(self.ctx_size),
+                "-b",
+                str(self.batch_size),
+                "-ub",
+                str(self.ubatch_size),
+                "-n",
+                str(self.n_predict),
+                "-t",
+                str(gen_threads),
+                "-tb",
+                str(batch_threads),
+                "--temp",
+                "0.85",
+                "--top-p",
+                "0.9",
+                "--repeat-penalty",
+                "1.15",
+            ]
+        )
         # Note: do NOT pass -r "\n" with -cnv --single-turn; chat templates such as
         # Gemma-2 end with "<start_of_turn>model\n" and halt immediately with 0 tokens.
         if cache_path is not None:
             cmd.extend(["--prompt-cache", str(cache_path)])
         cmd.extend(["-p", prompt])
         return cmd
+
+    @staticmethod
+    def _is_unsupported_flag_error(stderr: str, stdout: str) -> bool:
+        combined = f"{stderr}\n{stdout}".lower()
+        flag_error_tokens = (
+            "invalid argument",
+            "unknown argument",
+            "unrecognized option",
+            "unknown option",
+        )
+        if not any(tok in combined for tok in flag_error_tokens):
+            return False
+        return any(flag in combined for flag in ("-fit", "--fit", "--no-repack", "--prio"))
 
     @staticmethod
     def _terminate_process(proc: subprocess.Popen[str], grace_seconds: float = 1.5) -> None:
@@ -394,6 +423,20 @@ class LlamaCppProvider(QuoteProvider):
                 cache_path=cache_path,
                 cancel_event=cancel_event,
             )
+            if (
+                proc.returncode != 0
+                and self._use_modern_flags
+                and self._is_unsupported_flag_error(proc.stderr, proc.stdout)
+                and not (cancel_event is not None and cancel_event.is_set())
+            ):
+                self._use_modern_flags = False
+                proc = self._run_once(
+                    binary=binary,
+                    model=model,
+                    prompt=prompt,
+                    cache_path=cache_path,
+                    cancel_event=cancel_event,
+                )
             if (
                 proc.returncode != 0
                 and cache_path is not None

@@ -28,7 +28,7 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
         return path
 
-    def test_build_command_uses_ctx_512_without_newline_stop(self) -> None:
+    def test_build_command_uses_ctx_768_lightweight_flags_without_newline_stop(self) -> None:
         provider = LlamaCppProvider()
         cmd = provider.build_command(
             binary=Path("/tmp/llama-completion"),
@@ -36,11 +36,45 @@ class TestLlamaCppLifecycle(unittest.TestCase):
             prompt="hello",
         )
         ctx_idx = cmd.index("-c")
-        self.assertEqual(cmd[ctx_idx + 1], "512")
+        self.assertEqual(cmd[ctx_idx + 1], "768")
+        b_idx = cmd.index("-b")
+        self.assertEqual(cmd[b_idx + 1], "512")
+        ub_idx = cmd.index("-ub")
+        self.assertEqual(cmd[ub_idx + 1], "256")
         n_idx = cmd.index("-n")
         self.assertEqual(cmd[n_idx + 1], "80")
+        fit_idx = cmd.index("-fit")
+        self.assertEqual(cmd[fit_idx + 1], "off")
+        self.assertIn("--no-repack", cmd)
+        prio_idx = cmd.index("--prio")
+        self.assertEqual(cmd[prio_idx + 1], "-1")
         # -r "\n" breaks -cnv chat templates ending in "<start_of_turn>model\n"
         self.assertNotIn("-r", cmd)
+
+    def test_legacy_binary_rejecting_modern_flags_falls_back_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            model = tmp_dir / "model.gguf"
+            model.write_bytes(b"GGUF")
+            script = self._make_script(
+                tmp_dir,
+                "fake_legacy_llama",
+                (
+                    "import sys\n"
+                    "if '-fit' in sys.argv or '--no-repack' in sys.argv:\n"
+                    "    sys.stderr.write('error: invalid argument: -fit\\n')\n"
+                    "    sys.exit(1)\n"
+                    "print('Bản binary cũ vẫn chạy mượt sau khi tự động lùi cờ tham số.')\n"
+                ),
+            )
+            provider = LlamaCppProvider(
+                model_path=str(model),
+                binary_path=script,
+                use_prompt_cache=False,
+            )
+            quote = provider.generate(_make_context())
+            self.assertIn("lùi cờ tham số", quote.text)
+            self.assertFalse(provider._use_modern_flags)
 
     def test_cancel_event_stops_subprocess(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
