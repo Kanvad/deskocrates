@@ -69,6 +69,11 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         self.assertIn("--no-repack", cmd)
         prio_idx = cmd.index("--prio")
         self.assertEqual(cmd[prio_idx + 1], "-1")
+        self.assertEqual(cmd[cmd.index("--top-p") + 1], "0.95")
+        self.assertEqual(cmd[cmd.index("--repeat-penalty") + 1], "1.05")
+        self.assertEqual(cmd[cmd.index("--min-p") + 1], "0.08")
+        self.assertEqual(cmd[cmd.index("--dry-multiplier") + 1], "0.6")
+        self.assertEqual(cmd[cmd.index("--dry-allowed-length") + 1], "2")
         # -r "\n" breaks -cnv chat templates ending in "<start_of_turn>model\n"
         self.assertNotIn("-r", cmd)
 
@@ -95,6 +100,31 @@ class TestLlamaCppLifecycle(unittest.TestCase):
             )
             quote = provider.generate(_make_context())
             self.assertIn("lùi cờ tham số", quote.text)
+            self.assertFalse(provider._use_modern_flags)
+
+    def test_legacy_binary_rejecting_dry_sampler_falls_back_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            model = tmp_dir / "model.gguf"
+            model.write_bytes(b"GGUF")
+            script = self._make_script(
+                tmp_dir,
+                "fake_no_dry_llama",
+                (
+                    "import sys\n"
+                    "if '--dry-multiplier' in sys.argv or '--min-p' in sys.argv:\n"
+                    "    sys.stderr.write('error: unknown argument: --dry-multiplier\\n')\n"
+                    "    sys.exit(1)\n"
+                    "print('Bản binary chưa có bộ lấy mẫu mới vẫn chạy ổn định.')\n"
+                ),
+            )
+            provider = LlamaCppProvider(
+                model_path=str(model),
+                binary_path=script,
+                use_prompt_cache=False,
+            )
+            quote = provider.generate(_make_context())
+            self.assertIn("ổn định", quote.text)
             self.assertFalse(provider._use_modern_flags)
 
     def test_cancel_event_stops_subprocess(self) -> None:

@@ -303,11 +303,23 @@ class LlamaCppProvider(QuoteProvider):
                 "--temp",
                 "0.85",
                 "--top-p",
-                "0.9",
+                "0.95",
                 "--repeat-penalty",
-                "1.15",
+                "1.05",
             ]
         )
+        if modern:
+            # min-p + DRY curb repetitive phrasing without penalizing natural Vietnamese glue words.
+            cmd.extend(
+                [
+                    "--min-p",
+                    "0.08",
+                    "--dry-multiplier",
+                    "0.6",
+                    "--dry-allowed-length",
+                    "2",
+                ]
+            )
         # Note: do NOT pass -r "\n" with -cnv --single-turn; chat templates such as
         # Gemma-2 end with "<start_of_turn>model\n" and halt immediately with 0 tokens.
         if cache_path is not None:
@@ -328,7 +340,18 @@ class LlamaCppProvider(QuoteProvider):
         )
         if not any(tok in combined for tok in flag_error_tokens):
             return False
-        return any(flag in combined for flag in ("-fit", "--fit", "--no-repack", "--prio"))
+        return any(
+            flag in combined
+            for flag in (
+                "-fit",
+                "--fit",
+                "--no-repack",
+                "--prio",
+                "--min-p",
+                "--dry-multiplier",
+                "--dry-allowed-length",
+            )
+        )
 
     @staticmethod
     def _terminate_process(proc: subprocess.Popen[str], grace_seconds: float = 1.5) -> None:
