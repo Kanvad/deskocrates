@@ -301,23 +301,23 @@ class LlamaCppProvider(QuoteProvider):
                 "-tb",
                 str(batch_threads),
                 "--temp",
-                "0.85",
+                "0.72",
                 "--top-p",
-                "0.95",
+                "0.88",
                 "--repeat-penalty",
-                "1.05",
+                "1.08",
             ]
         )
         if modern:
-            # min-p + DRY curb repetitive phrasing without penalizing natural Vietnamese glue words.
+            # min-p + gentle DRY curb repetitive phrasing without distorting Vietnamese idioms.
             cmd.extend(
                 [
                     "--min-p",
-                    "0.08",
+                    "0.10",
                     "--dry-multiplier",
-                    "0.6",
+                    "0.4",
                     "--dry-allowed-length",
-                    "2",
+                    "3",
                 ]
             )
         # Note: do NOT pass -r "\n" with -cnv --single-turn; chat templates such as

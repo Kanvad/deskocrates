@@ -69,11 +69,12 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         self.assertIn("--no-repack", cmd)
         prio_idx = cmd.index("--prio")
         self.assertEqual(cmd[prio_idx + 1], "-1")
-        self.assertEqual(cmd[cmd.index("--top-p") + 1], "0.95")
-        self.assertEqual(cmd[cmd.index("--repeat-penalty") + 1], "1.05")
-        self.assertEqual(cmd[cmd.index("--min-p") + 1], "0.08")
-        self.assertEqual(cmd[cmd.index("--dry-multiplier") + 1], "0.6")
-        self.assertEqual(cmd[cmd.index("--dry-allowed-length") + 1], "2")
+        self.assertEqual(cmd[cmd.index("--temp") + 1], "0.72")
+        self.assertEqual(cmd[cmd.index("--top-p") + 1], "0.88")
+        self.assertEqual(cmd[cmd.index("--repeat-penalty") + 1], "1.08")
+        self.assertEqual(cmd[cmd.index("--min-p") + 1], "0.10")
+        self.assertEqual(cmd[cmd.index("--dry-multiplier") + 1], "0.4")
+        self.assertEqual(cmd[cmd.index("--dry-allowed-length") + 1], "3")
         # -r "\n" breaks -cnv chat templates ending in "<start_of_turn>model\n"
         self.assertNotIn("-r", cmd)
 
