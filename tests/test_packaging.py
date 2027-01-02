@@ -20,9 +20,25 @@ _SPEC.loader.exec_module(_BUILD_MOD)
 
 read_project_version = _BUILD_MOD.read_project_version
 write_sha256_file = _BUILD_MOD.write_sha256_file
+is_excluded_lib = _BUILD_MOD.is_excluded_lib
 
 
 class TestPackaging(unittest.TestCase):
+    def test_is_excluded_lib_skips_host_fontconfig_and_cpp_runtime(self) -> None:
+        for host_lib in (
+            "libfontconfig.so.1",
+            "libexpat.so.1",
+            "libfreetype.so.6",
+            "libuuid.so.1",
+            "libz.so.1",
+            "libstdc++.so.6",
+            "libgcc_s.so.1",
+        ):
+            self.assertTrue(is_excluded_lib(host_lib), f"Expected excluded: {host_lib}")
+
+        for bundled_lib in ("libQt6Gui.so.6", "libxcb-cursor.so.0", "libdbus-1.so.3"):
+            self.assertFalse(is_excluded_lib(bundled_lib), f"Expected bundled: {bundled_lib}")
+
     def test_read_project_version_from_pyproject(self) -> None:
         version = read_project_version()
         self.assertRegex(version, r"^\d+\.\d+\.\d+")

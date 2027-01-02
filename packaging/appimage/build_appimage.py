@@ -29,7 +29,9 @@ APPIMAGETOOL_URL = (
 )
 APPIMAGETOOL_SHA256 = "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1"
 
-# Low-level host glibc, loader, and GPU/display driver libraries excluded per AppImage spec
+# Low-level host glibc, C++ runtime, fontconfig, and GPU/display driver libraries
+# excluded per AppImage excludelist so newer distros (Arch, Fedora, Ubuntu 24.04+)
+# use their native Fontconfig cache/XML and Mesa/GLIBCXX drivers.
 EXCLUDED_LIB_PREFIXES: tuple[str, ...] = (
     "linux-vdso.so",
     "ld-linux",
@@ -44,6 +46,13 @@ EXCLUDED_LIB_PREFIXES: tuple[str, ...] = (
     "libanl.so",
     "libBrokenLocale.so",
     "libthread_db.so",
+    "libstdc++.so",
+    "libgcc_s.so",
+    "libz.so",
+    "libuuid.so",
+    "libexpat.so",
+    "libfontconfig.so",
+    "libfreetype.so",
     "libGL.so",
     "libGLX.so",
     "libOpenGL.so",
