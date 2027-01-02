@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import shutil
@@ -21,6 +22,7 @@ APP_ROOT = Path(__file__).resolve().parent.parent.parent
 MIN_TMPFS_FREE_BYTES = 96 * 1024 * 1024  # 96 MiB safety margin before writing KV cache
 
 
+@functools.lru_cache(maxsize=1)
 def detect_physical_cpu_cores() -> tuple[int, int]:
     """Return (physical_cores, logical_threads) tuned for CPU inference."""
     logical = max(1, os.cpu_count() or 2)
@@ -44,9 +46,15 @@ def detect_physical_cpu_cores() -> tuple[int, int]:
 
 
 def default_cpu_threads() -> int:
-    """Return default thread count leaving one logical thread free for OS/UI."""
-    _, logical = detect_physical_cpu_cores()
-    return max(1, logical - 1)
+    """Return physical core count for memory-bandwidth-bound token generation (-t)."""
+    physical, _ = detect_physical_cpu_cores()
+    return max(1, physical)
+
+
+def default_batch_cpu_threads() -> int:
+    """Return batch prompt-eval thread count (-tb), leaving one SMT thread free for OS/UI."""
+    physical, logical = detect_physical_cpu_cores()
+    return max(1, physical, logical - 1)
 
 
 def resolve_llama_binary(explicit_path: str | Path | None = None) -> Path | None:
@@ -231,8 +239,7 @@ class LlamaCppProvider(QuoteProvider):
     def resolve_threads(self) -> tuple[int, int]:
         if self.configured_threads > 0:
             return self.configured_threads, self.configured_threads
-        optimal = default_cpu_threads()
-        return optimal, optimal
+        return default_cpu_threads(), default_batch_cpu_threads()
 
     def build_command(
         self,

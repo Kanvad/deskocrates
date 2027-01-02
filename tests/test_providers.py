@@ -28,6 +28,27 @@ class TestLlamaCppLifecycle(unittest.TestCase):
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
         return path
 
+    def test_auto_threads_separate_physical_generation_from_batch_eval(self) -> None:
+        provider = LlamaCppProvider(threads=0)
+        with patch("core.providers.llama_cpp.detect_physical_cpu_cores", return_value=(2, 4)):
+            self.assertEqual(provider.resolve_threads(), (2, 3))
+            cmd = provider.build_command(
+                binary=Path("/tmp/llama-completion"),
+                model=Path("/tmp/model.gguf"),
+                prompt="hello",
+            )
+            self.assertEqual(cmd[cmd.index("-t") + 1], "2")
+            self.assertEqual(cmd[cmd.index("-tb") + 1], "3")
+
+        with patch("core.providers.llama_cpp.detect_physical_cpu_cores", return_value=(4, 4)):
+            self.assertEqual(provider.resolve_threads(), (4, 4))
+
+        with patch("core.providers.llama_cpp.detect_physical_cpu_cores", return_value=(1, 1)):
+            self.assertEqual(provider.resolve_threads(), (1, 1))
+
+        explicit = LlamaCppProvider(threads=6)
+        self.assertEqual(explicit.resolve_threads(), (6, 6))
+
     def test_build_command_uses_ctx_768_lightweight_flags_without_newline_stop(self) -> None:
         provider = LlamaCppProvider()
         cmd = provider.build_command(
