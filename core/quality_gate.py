@@ -29,6 +29,33 @@ CLICHE_PATTERNS: tuple[str, ...] = (
     "yêu thương bản thân",
 )
 
+# High-frequency motifs that small models tend to overuse across consecutive quotes.
+OVERUSED_MOTIFS: tuple[str, ...] = (
+    "màn hình",
+    "cà phê",
+    "đồng hồ",
+    "bàn phím",
+    "mí mắt",
+    "bộ não",
+    "ghế xoay",
+    "tiết kiệm điện",
+    "trọng lực",
+    "quán tính",
+    "bảng tính",
+    "thẻ trình duyệt",
+    "tab",
+    "báo thức",
+    "cơn buồn ngủ",
+    "hộp thư",
+    "điện thoại",
+    "danh sách việc",
+)
+
+_MOTIF_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (motif, re.compile(rf"(?<!\w){re.escape(motif)}(?!\w)", flags=re.IGNORECASE | re.UNICODE))
+    for motif in OVERUSED_MOTIFS
+)
+
 # Covers common Unicode emoji, pictograph, symbol, and ZWJ sequences
 _EMOJI_RE = re.compile(
     "["
@@ -280,6 +307,23 @@ def count_sentences(text: str) -> int:
     return max(1, len(parts)) if text.strip() else 0
 
 
+def find_overused_motif(
+    candidate: str,
+    recent_window: Sequence[str],
+    max_hits: int = 2,
+) -> str | None:
+    """Return the first tracked motif that is already saturated in recent_window."""
+    if max_hits <= 0 or not recent_window:
+        return None
+    for motif, pattern in _MOTIF_PATTERNS:
+        if not pattern.search(candidate):
+            continue
+        hits = sum(1 for prev in recent_window if prev and pattern.search(prev))
+        if hits >= max_hits:
+            return motif
+    return None
+
+
 class QualityGate:
     """Validates candidate quotes before displaying them to the user."""
 
@@ -291,6 +335,8 @@ class QualityGate:
         max_similarity: float = 0.45,
         cliche_patterns: Sequence[str] = CLICHE_PATTERNS,
         reject_fixed_time: bool = True,
+        motif_cooldown_window: int = 5,
+        max_motif_hits_in_window: int = 2,
     ) -> None:
         self.min_words = min_words
         self.max_words = max_words
@@ -298,6 +344,8 @@ class QualityGate:
         self.max_similarity = max_similarity
         self.cliche_patterns = tuple(p.lower() for p in cliche_patterns)
         self.reject_fixed_time = reject_fixed_time
+        self.motif_cooldown_window = max(0, int(motif_cooldown_window))
+        self.max_motif_hits_in_window = max(1, int(max_motif_hits_in_window))
 
     def check(
         self,
@@ -354,6 +402,16 @@ class QualityGate:
             if sim >= self.max_similarity:
                 reasons.append(f"too_similar:{sim:.2f}")
                 break
+
+        if self.motif_cooldown_window > 0 and recent_quotes:
+            window = [q for q in recent_quotes if q][: self.motif_cooldown_window]
+            overused = find_overused_motif(
+                cleaned,
+                recent_window=window,
+                max_hits=self.max_motif_hits_in_window,
+            )
+            if overused is not None:
+                reasons.append(f"overused_motif:{overused}")
 
         return QualityCheckResult(
             passed=len(reasons) == 0,

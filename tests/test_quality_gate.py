@@ -134,6 +134,44 @@ class TestQualityGate(unittest.TestCase):
             verdict = self.gate.check(text)
             self.assertTrue(verdict.passed, f"False positive on {text!r}: {verdict.reasons}")
 
+    def test_motif_cooldown_blocks_third_repetition_within_window_and_allows_after_expiry(
+        self,
+    ) -> None:
+        recent = [
+            "Ánh sáng màn hình buổi sáng luôn khiến bản thân có cảm giác rất nghiêm túc.",
+            "Nhìn màn hình lâu quá làm dòng chữ bắt đầu nhảy múa theo nhịp riêng.",
+            "Gió ngoài cửa sổ mát đến mức mọi kế hoạch gấp gáp bỗng mềm lại.",
+        ]
+        # 3rd use of "màn hình" within the 5-quote window is rejected
+        saturated = self.gate.check(
+            "Cứ bật màn hình lên là ta lại thấy danh sách việc tự dài thêm một khúc.",
+            recent_quotes=recent,
+        )
+        self.assertFalse(saturated.passed)
+        self.assertIn("overused_motif:màn hình", saturated.reasons)
+
+        # Single prior hit in window is still allowed (natural 2-beat continuation)
+        one_hit = self.gate.check(
+            "Hương cà phê nóng đầu ngày luôn tạo ảo giác rằng mọi việc đều dễ thở.",
+            recent_quotes=["Uống xong ly cà phê đầu tiên ta mới nhớ ra chưa mở tài liệu."],
+        )
+        self.assertTrue(one_hit.passed, one_hit.reasons)
+
+        # Once older motif hits slide outside the 5-quote window, the motif is allowed again
+        aged_recent = [
+            "Chiếc áo khoác vắt trên ghế trông bình tĩnh hơn hẳn chủ nhân của nó.",
+            "Tiếng mưa nhẹ ngoài hiên làm nhịp gõ chậm đi một bậc dễ chịu.",
+            "Cốc nước lọc mát giúp tâm trí khởi động lại mà không cần ồn ào.",
+            "Nắng xiên qua rèm cửa nhắc nhẹ rằng ngày làm việc sắp sang trang mới.",
+            "Đôi dép đi trong nhà luôn mang lại cảm giác tự do không cần giải thích.",
+            *recent,
+        ]
+        recovered = self.gate.check(
+            "Cứ bật màn hình lên là ta lại thấy danh sách việc tự dài thêm một khúc.",
+            recent_quotes=aged_recent,
+        )
+        self.assertTrue(recovered.passed, recovered.reasons)
+
 
 if __name__ == "__main__":
     unittest.main()
