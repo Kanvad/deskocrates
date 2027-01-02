@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import unittest
 from pathlib import Path
 
 from core.arc_engine import load_arcs
+from training.benchmark_ab import build_benchmark_cases, render_blind_review
+from training.build_onpolicy_dpo import assemble_onpolicy_dpo
+from training.curate_sft_dataset import (
+    compute_record_id,
+    curate_sft_datasets,
+)
+from training.generate_onpolicy_prompts import build_onpolicy_prompts
 from training.migrate_dataset import migrate_dpo_records, migrate_sft_records
 from training.prepare_dataset import (
     build_dpo_seed,
@@ -235,10 +243,163 @@ class TestDatasetTools(unittest.TestCase):
         self.assertEqual(dpo_stats["dropped_invalid_slot"], 1)
 
     def test_colab_notebook_is_valid_json(self) -> None:
-        nb_path = Path(__file__).resolve().parent.parent / "training" / "finetune_colab.ipynb"
-        nb = json.loads(nb_path.read_text(encoding="utf-8"))
-        self.assertEqual(nb["nbformat"], 4)
-        self.assertGreaterEqual(len(nb["cells"]), 8)
+        training_dir = Path(__file__).resolve().parent.parent / "training"
+        for name in ("finetune_colab.ipynb", "colab_judge_curate.ipynb"):
+            nb_path = training_dir / name
+            nb = json.loads(nb_path.read_text(encoding="utf-8"))
+            self.assertEqual(nb["nbformat"], 4)
+            self.assertGreaterEqual(len(nb["cells"]), 6)
+            for cell in nb["cells"]:
+                if cell.get("cell_type") != "code":
+                    continue
+                src = "".join(
+                    line for line in cell.get("source", []) if not line.lstrip().startswith("!")
+                )
+                ast.parse(src)
+
+    def test_curate_sft_dataset_balances_slots_applies_topic_hint_and_judge_scores(self) -> None:
+        arcs = load_arcs()
+        train_arcs, val_arcs = split_arcs_stratified(arcs, val_ratio=0.15, seed=11)
+        train_rows = build_records_from_arcs(train_arcs, seed=11, include_transitions=False)
+        val_rows = build_records_from_arcs(val_arcs, seed=12, include_transitions=False)
+
+        # Attach meta.topic to openings and simulate Colab judge scores
+        judge_scores: dict[str, float] = {}
+        for idx, rec in enumerate(train_rows):
+            if rec["meta"]["turn_kind"] == "opening":
+                rec["meta"]["topic"] = f"góc nhìn đời thường số {idx}"
+            slot = rec["meta"]["time_slot"]
+            text = rec["messages"][-1]["content"]
+            judge_scores[compute_record_id(slot, text)] = 4.8 if idx % 2 == 0 else 2.5
+
+        curated_train, curated_val, summary = curate_sft_datasets(
+            train_rows,
+            val_rows,
+            target_per_slot=12,
+            val_per_slot=4,
+            max_motif_ratio=0.10,
+            judge_scores=judge_scores,
+            min_judge_score=4.0,
+            topic_hint_ratio=0.70,
+            seed=42,
+        )
+        self.assertGreater(len(curated_train), 20)
+        self.assertEqual(summary["leakage_check"]["shared_arc_ids"], 0)
+        self.assertEqual(summary["leakage_check"]["exact_text_overlap"], 0)
+        self.assertTrue(summary["used_judge_scores"])
+        self.assertGreater(summary["train"]["openings_with_topic_hint"], 0)
+        hinted_users = [
+            r["messages"][1]["content"]
+            for r in curated_train
+            if (r.get("meta") or {}).get("topic_hint_applied")
+        ]
+        self.assertTrue(
+            all("lấy cảm hứng từ góc nhìn:" in u for u in hinted_users),
+        )
+
+    def test_generate_onpolicy_prompts_and_assemble_dpo(self) -> None:
+        arcs = load_arcs()
+        train_arcs, val_arcs = split_arcs_stratified(arcs, val_ratio=0.15, seed=5)
+        train_rows = build_records_from_arcs(train_arcs, seed=5, include_transitions=False)
+        val_rows = build_records_from_arcs(val_arcs, seed=6, include_transitions=False)
+
+        prompts = build_onpolicy_prompts(train_rows, val_rows, per_slot=10, seed=42)
+        self.assertEqual(len(prompts), 40)
+        val_texts = {r["messages"][-1]["content"].lower() for r in val_rows}
+        for p in prompts:
+            if p["anchor_quote"]:
+                self.assertNotIn(p["anchor_quote"].lower(), val_texts)
+            self.assertEqual(len(p["messages"]), 2)
+
+        # Build synthetic judged on-policy rows covering hard gate fail, soft win, and low-margin skip
+        judged_rows = [
+            {
+                **prompts[0],
+                "candidates": [
+                    "Đúng chín giờ sáng thứ Hai nào ta cũng ngồi pha cà phê thật đậm.",
+                    "Tiếng ấm nước sôi đầu ngày luôn tạo cảm giác hôm nay mình sống rất có quy củ.",
+                ],
+                "chosen": "Tiếng ấm nước sôi đầu ngày luôn tạo cảm giác hôm nay mình sống rất có quy củ.",
+                "rejected": "Đúng chín giờ sáng thứ Hai nào ta cũng ngồi pha cà phê thật đậm.",
+                "chosen_score": 4.5,
+                "rejected_score": 2.0,
+                "error_type": "fixed_time_leak",
+            },
+            {
+                **prompts[1],
+                "candidates": [
+                    "Ngồi giữa phòng yên ắng mới thấy thời gian trôi chậm hơn hẳn mọi kế hoạch vội vã.",
+                    "Chiến thắng lớn nhất cuối ngày là giữ trọn danh hiệu vô địch.",
+                ],
+                "chosen": "Ngồi giữa phòng yên ắng mới thấy thời gian trôi chậm hơn hẳn mọi kế hoạch vội vã.",
+                "rejected": "Chiến thắng lớn nhất cuối ngày là giữ trọn danh hiệu vô địch.",
+                "chosen_score": 4.5,
+                "rejected_score": 2.5,
+                "error_type": "flat_no_twist",
+            },
+            {
+                **prompts[2],
+                "candidates": [
+                    "Buổi sáng nào mở cửa sổ ra cũng thấy cơn gió mát làm tỉnh cả đầu óc.",
+                    "Buổi sáng mở cửa sổ ra đón gió mát giúp tinh thần đỡ lơ mơ hơn hẳn.",
+                ],
+                "chosen": "Buổi sáng nào mở cửa sổ ra cũng thấy cơn gió mát làm tỉnh cả đầu óc.",
+                "rejected": "Buổi sáng mở cửa sổ ra đón gió mát giúp tinh thần đỡ lơ mơ hơn hẳn.",
+                "chosen_score": 3.5,
+                "rejected_score": 3.2,
+                "error_type": "low_margin_should_skip",
+            },
+        ]
+        safety_seed = build_dpo_seed(train_rows[:20], seed=9)
+        pairs, summary = assemble_onpolicy_dpo(
+            judged_rows,
+            safety_seed,
+            val_rows,
+            target_total=12,
+            safety_ratio=0.25,
+            seed=42,
+        )
+        self.assertGreaterEqual(summary["filter_stats"]["accepted_onpolicy"], 2)
+        self.assertEqual(summary["filter_stats"]["skipped_low_margin"], 1)
+        self.assertGreaterEqual(len(pairs), 2)
+        for pair in pairs:
+            self.assertIn("prompt", pair)
+            self.assertIn("chosen", pair)
+            self.assertIn("rejected", pair)
+
+    def test_benchmark_ab_case_builder_and_blind_review_renderer(self) -> None:
+        cases = build_benchmark_cases(per_slot=4, seed=7)
+        self.assertEqual(len(cases), 16)
+        fake_eval_a = {
+            "model_path": "a.gguf",
+            "model_name": "a.gguf",
+            "pass_at_1_pct": 87.5,
+            "outputs": [
+                {
+                    "case_id": c["case_id"],
+                    "time_slot": c["time_slot"],
+                    "turn_kind": c["turn_kind"],
+                    "topic_hint": c["topic_hint"],
+                    "anchor_quote": c["anchor_quote"],
+                    "text": f"Câu mẫu A cho {c['case_id']} đủ dài và gọn gàng.",
+                    "passed": True,
+                    "reasons": [],
+                    "elapsed_s": 7.5,
+                }
+                for c in cases
+            ],
+        }
+        fake_eval_b = {
+            **fake_eval_a,
+            "model_path": "b.gguf",
+            "model_name": "b.gguf",
+            "pass_at_1_pct": 93.8,
+        }
+        blind_md, key = render_blind_review(fake_eval_a, fake_eval_b, seed=7)
+        self.assertIn("Blind A/B Review", blind_md)
+        self.assertEqual(len(key["case_mapping"]), 16)
+        self.assertNotIn("a.gguf", blind_md)
+        self.assertNotIn("b.gguf", blind_md)
 
 
 if __name__ == "__main__":
