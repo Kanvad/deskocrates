@@ -54,6 +54,16 @@ class TestLlamaCppProvider(unittest.TestCase):
         self.assertIn("Câu một.", p2)
         self.assertNotIn("Câu hai.", p2)
 
+        # Opening with a topic hint must still keep the exact same static KV-cache prefix
+        ctx3 = build_context(
+            now=t1,
+            recent_quotes=[],
+            topic_hint="tiếng ấm nước sôi đầu ngày",
+        )
+        p3 = build_prompt(ctx3)
+        self.assertEqual(p3.split("Hãy mở")[0], prefix1)
+        self.assertIn("tiếng ấm nước sôi đầu ngày", p3)
+
     def test_resolve_gguf_discovers_model_beside_appimage(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             appimage_dir = Path(tmp) / "portable"

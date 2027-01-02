@@ -39,6 +39,7 @@ class ContextSnapshot:
     time_slot: str
     voice: VoiceProfile
     recent_quotes: tuple[str, ...] = field(default_factory=tuple)
+    topic_hint: str | None = None
 
 
 @dataclass

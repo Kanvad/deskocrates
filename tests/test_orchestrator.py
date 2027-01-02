@@ -21,6 +21,7 @@ class _StubProvider(QuoteProvider):
         self.responses = list(responses)
         self.calls = 0
         self.seen_contexts: list[ContextSnapshot] = []
+        self.seen_retry_hints: list[str | None] = []
 
     def generate(
         self,
@@ -28,9 +29,10 @@ class _StubProvider(QuoteProvider):
         retry_hint: str | None = None,
         cancel_event: threading.Event | None = None,
     ) -> QuoteResult:
-        del retry_hint, cancel_event
+        del cancel_event
         self.calls += 1
         self.seen_contexts.append(context)
+        self.seen_retry_hints.append(retry_hint)
         item = self.responses.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -242,6 +244,95 @@ class TestOrchestratorAndRollingPool(unittest.TestCase):
             favs = storage.get_recent_quotes(favorites_only=True)
             self.assertEqual(len(favs), 1)
             self.assertEqual(favs[0].record_id, quote.record_id)
+
+    def test_refill_resets_thread_after_max_beats_and_rotates_topic_hints(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(
+                db_path=Path(tmp) / "history.db",
+                config_path=Path(tmp) / "config.json",
+            )
+            stub = _StubProvider(
+                [
+                    "Tiếng ấm nước sôi buổi sáng luôn tạo cảm giác hôm nay mình sống rất có quy củ.",
+                    "Rót xong ly nước ấm ra bàn rồi mới nhớ ra chùm chìa khóa vẫn nằm quên ở đâu đó.",
+                    "Cứ mỗi lần định ra cửa thật sớm là đồ vật nhỏ lại rủ nhau chơi trò trốn tìm.",
+                    "Dòng người dừng đèn đỏ đầu ngày trông ai cũng mang khí thế như sắp ký hợp đồng lớn.",
+                    "Đèn vừa chuyển xanh một nhịp mà tiếng còi phía sau đã sốt ruột thay cho cả ngã tư.",
+                ]
+            )
+            orch = QuoteOrchestrator(
+                storage=storage,
+                ai_provider_factory=lambda _cfg: stub,
+                model_fingerprint_fn=lambda _cfg: "fp-v2",
+                max_ai_thread_len=3,
+            )
+            cfg = AppConfig(source_mode="llama_cpp", pool_target_per_slot=5)
+            now = datetime(2027, 1, 1, 8, 30)
+
+            added, err = orch.refill_pool_slot(config=cfg, time_slot="morning", now=now, target=5)
+            self.assertEqual(added, 5)
+            self.assertIsNone(err)
+            self.assertEqual(len(stub.seen_contexts), 5)
+
+            # Beat 1 & Beat 4 are fresh openings with distinct topic hints
+            self.assertEqual(stub.seen_contexts[0].recent_quotes, ())
+            self.assertIsNotNone(stub.seen_contexts[0].topic_hint)
+            self.assertEqual(stub.seen_contexts[3].recent_quotes, ())
+            self.assertIsNotNone(stub.seen_contexts[3].topic_hint)
+            self.assertNotEqual(
+                stub.seen_contexts[0].topic_hint,
+                stub.seen_contexts[3].topic_hint,
+            )
+
+            # Beats 2, 3, and 5 continue from the immediately preceding quote without topic hints
+            self.assertEqual(len(stub.seen_contexts[1].recent_quotes), 1)
+            self.assertIsNone(stub.seen_contexts[1].topic_hint)
+            self.assertEqual(len(stub.seen_contexts[2].recent_quotes), 1)
+            self.assertIsNone(stub.seen_contexts[2].topic_hint)
+            self.assertEqual(len(stub.seen_contexts[4].recent_quotes), 1)
+            self.assertIsNone(stub.seen_contexts[4].topic_hint)
+
+    def test_overused_motif_triggers_targeted_retry_hint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = Storage(
+                db_path=Path(tmp) / "history.db",
+                config_path=Path(tmp) / "config.json",
+            )
+            now = datetime(2027, 1, 1, 15, 0)
+            for txt in (
+                "Ánh sáng màn hình giữa chiều luôn tạo cảm giác công việc dài thêm một đoạn.",
+                "Nhìn màn hình suốt buổi khiến đầu óc tự động chuyển sang tốc độ đi bộ.",
+            ):
+                storage.add_pool_quote(
+                    QuoteResult(
+                        text=txt,
+                        time_slot="afternoon",
+                        notification_title="Triết lý buổi chiều",
+                        source="stub_ai",
+                        created_at=now.isoformat(timespec="seconds"),
+                    ),
+                    model_fingerprint="fp-v2",
+                )
+
+            stub = _StubProvider(
+                [
+                    "Ngồi trước màn hình lúc xế chiều chỉ muốn gấp máy lại và đi mua trà đá.",
+                    "Ngụm nước lọc mát cuối chiều đôi khi cứu tinh thần tốt hơn cả lời khuyên dài dòng.",
+                ]
+            )
+            orch = QuoteOrchestrator(
+                storage=storage,
+                ai_provider_factory=lambda _cfg: stub,
+                model_fingerprint_fn=lambda _cfg: "fp-v2",
+            )
+            cfg = AppConfig(source_mode="llama_cpp", pool_target_per_slot=3)
+
+            added, err = orch.refill_pool_slot(config=cfg, time_slot="afternoon", now=now, target=3)
+            self.assertEqual(added, 1)
+            self.assertIsNone(err)
+            self.assertEqual(stub.calls, 2)
+            self.assertIsNone(stub.seen_retry_hints[0])
+            self.assertIn("tránh nhắc lại hình ảnh 'màn hình'", stub.seen_retry_hints[1] or "")
 
 
 if __name__ == "__main__":

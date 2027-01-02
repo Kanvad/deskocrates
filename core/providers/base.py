@@ -38,7 +38,13 @@ def build_user_turn(
             "Hãy viết câu tiếp theo nối mạch tự nhiên với dòng suy nghĩ trên, không lặp lại từ ngữ."
         )
     else:
-        lines.append("Hãy mở một suy nghĩ mới đúng giọng khung giờ này.")
+        hint = (context.topic_hint or "").strip()
+        if hint:
+            lines.append(
+                f"Hãy mở một suy nghĩ mới đúng giọng khung giờ này, lấy cảm hứng từ góc nhìn: {hint}."
+            )
+        else:
+            lines.append("Hãy mở một suy nghĩ mới đúng giọng khung giờ này.")
 
     if retry_hint:
         lines.append(f"Lưu ý sửa lỗi lần trước: {retry_hint}.")

@@ -6,12 +6,14 @@ import unittest
 from datetime import datetime
 
 from core.context import (
+    SLOT_TOPIC_HINTS,
     TIME_SLOTS,
     VOICE_PROFILES,
     build_context,
     is_in_quiet_hours,
     next_time_slot,
     resolve_time_slot,
+    select_topic_hint,
 )
 from core.models import AppConfig
 
@@ -62,6 +64,20 @@ class TestContext(unittest.TestCase):
         override = build_context(now=now, recent_quotes=[], time_slot="evening")
         self.assertEqual(override.time_slot, "evening")
         self.assertEqual(override.voice.label, "Buổi tối")
+
+    def test_select_topic_hint_covers_all_slots_and_avoids_recent_hints(self) -> None:
+        import random
+
+        for slot in TIME_SLOTS:
+            hints = SLOT_TOPIC_HINTS[slot]
+            self.assertGreaterEqual(len(hints), 15)
+            recent = list(hints[:-1])
+            picked = select_topic_hint(
+                time_slot=slot,
+                recent_hints=recent,
+                rng=random.Random(7),
+            )
+            self.assertEqual(picked, hints[-1])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,13 @@ from datetime import datetime
 from typing import Callable, Sequence
 
 from core.arc_engine import ArcEngine
-from core.context import TIME_SLOTS, build_context, next_time_slot, resolve_time_slot
+from core.context import (
+    TIME_SLOTS,
+    build_context,
+    next_time_slot,
+    resolve_time_slot,
+    select_topic_hint,
+)
 from core.models import AppConfig, ContextSnapshot, QuoteResult
 from core.providers.base import ProviderError, QuoteProvider
 from core.providers.llama_cpp import resolve_active_model_fingerprint
@@ -19,6 +25,8 @@ from core.storage import Storage
 logger = logging.getLogger(__name__)
 
 POOL_MAX_AGE_DAYS = 7
+MAX_AI_THREAD_LEN = 3
+RECENT_HINT_HISTORY_SIZE = 8
 
 
 class QuoteOrchestrator:
@@ -31,6 +39,7 @@ class QuoteOrchestrator:
         quality_gate: QualityGate | None = None,
         ai_provider_factory: Callable[[AppConfig], QuoteProvider | None] | None = None,
         model_fingerprint_fn: Callable[[AppConfig], str | None] | None = None,
+        max_ai_thread_len: int = MAX_AI_THREAD_LEN,
     ) -> None:
         self.storage = storage
         self.arc_engine = arc_engine or ArcEngine(storage)
@@ -38,6 +47,9 @@ class QuoteOrchestrator:
         self.quality_gate = quality_gate or QualityGate()
         self.ai_provider_factory = ai_provider_factory
         self._model_fingerprint_fn = model_fingerprint_fn
+        self.max_ai_thread_len = max(1, int(max_ai_thread_len))
+        self._slot_thread_lengths: dict[str, int] = {}
+        self._recent_topic_hints: dict[str, list[str]] = {}
 
     def get_active_model_fingerprint(self, config: AppConfig) -> str | None:
         if self._model_fingerprint_fn is not None:
@@ -94,14 +106,20 @@ class QuoteOrchestrator:
                 return candidate, None
 
             last_error = f"quality_gate({', '.join(verdict.reasons)})"
-            extra_rule = (
-                ", không nhắc thứ trong tuần hay mốc giờ cụ thể"
-                if any(
-                    r.startswith(("fixed_weekday:", "fixed_clock_time:"))
-                    for r in verdict.reasons
-                )
-                else ""
-            )
+            extra_rules: list[str] = []
+            if any(
+                r.startswith(("fixed_weekday:", "fixed_clock_time:"))
+                for r in verdict.reasons
+            ):
+                extra_rules.append("không nhắc thứ trong tuần hay mốc giờ cụ thể")
+            overused_motifs = [
+                r.split(":", 1)[1]
+                for r in verdict.reasons
+                if r.startswith("overused_motif:")
+            ]
+            if overused_motifs:
+                extra_rules.append(f"tránh nhắc lại hình ảnh '{overused_motifs[0]}'")
+            extra_rule = f", {', '.join(extra_rules)}" if extra_rules else ""
             retry_hint = (
                 f"Câu vừa rồi không đạt ({', '.join(verdict.reasons)}). "
                 f"Hãy viết ngắn gọn 15-35 từ, không sáo rỗng, không lặp ý cũ{extra_rule}"
@@ -280,19 +298,48 @@ class QuoteOrchestrator:
             if cancel_event is not None and cancel_event.is_set():
                 return added, "cancelled"
 
-            # Thread continuation stays within the same time slot
+            # Keep AI threads bounded to mini-arcs (opening + up to max_ai_thread_len - 1
+            # continuations) so the model does not drift into endless continuation loops.
+            streak = self._slot_thread_lengths.get(slot)
+            if streak is None:
+                if slot_pool_texts:
+                    streak = len(slot_pool_texts) % self.max_ai_thread_len
+                elif recent_records and recent_records[0].time_slot == slot:
+                    streak = 1
+                else:
+                    streak = 0
+
             thread_anchor: list[str] = []
-            if slot_pool_texts:
-                thread_anchor = [slot_pool_texts[0]]
-            elif recent_records and recent_records[0].time_slot == slot:
-                thread_anchor = [recent_records[0].text]
+            topic_hint: str | None = None
+            should_continue = 0 < streak < self.max_ai_thread_len
+            if should_continue:
+                if slot_pool_texts:
+                    thread_anchor = [slot_pool_texts[0]]
+                elif recent_records and recent_records[0].time_slot == slot:
+                    thread_anchor = [recent_records[0].text]
+
+            if not thread_anchor:
+                recent_hints = self._recent_topic_hints.get(slot, [])
+                topic_hint = select_topic_hint(
+                    time_slot=slot,
+                    recent_quotes=slot_pool_texts[:6] + recent_history[:6],
+                    recent_hints=recent_hints,
+                )
 
             context = build_context(
                 now=ts,
                 recent_quotes=thread_anchor,
                 time_slot=slot,
+                topic_hint=topic_hint,
             )
-            dedup_quotes = all_pool_texts + recent_history
+            # Order same-slot pool & recent history first so motif cooldown inspects
+            # the freshest quotes in this slot before older cross-slot entries.
+            seen_dedup: set[str] = set()
+            dedup_quotes: list[str] = []
+            for quote_text in (*slot_pool_texts, *recent_history, *all_pool_texts):
+                if quote_text and quote_text not in seen_dedup:
+                    seen_dedup.add(quote_text)
+                    dedup_quotes.append(quote_text)
 
             candidate, err = self._try_ai_provider(
                 ai_provider,
@@ -306,6 +353,12 @@ class QuoteOrchestrator:
             self.storage.add_pool_quote(candidate, model_fingerprint=fp)
             slot_pool_texts.insert(0, candidate.text)
             all_pool_texts.insert(0, candidate.text)
+            self._slot_thread_lengths[slot] = (streak + 1) if thread_anchor else 1
+            if topic_hint is not None:
+                history_hints = self._recent_topic_hints.setdefault(slot, [])
+                history_hints.append(topic_hint)
+                if len(history_hints) > RECENT_HINT_HISTORY_SIZE:
+                    del history_hints[:-RECENT_HINT_HISTORY_SIZE]
             added += 1
 
         return added, None
