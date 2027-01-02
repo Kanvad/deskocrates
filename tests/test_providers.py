@@ -171,12 +171,120 @@ class TestLlamaCppLifecycle(unittest.TestCase):
                 # Pre-create matching cache file so retry path is exercised
                 from core.providers.llama_cpp import resolve_prompt_cache_path
 
-                cache_file = resolve_prompt_cache_path(model.resolve(), provider.ctx_size)
+                ctx = _make_context()
+                cache_file = resolve_prompt_cache_path(
+                    model.resolve(),
+                    provider.ctx_size,
+                    ctx.time_slot,
+                )
                 assert cache_file is not None
                 cache_file.write_bytes(b"CORRUPT")
 
-                quote = provider.generate(_make_context())
+                quote = provider.generate(ctx)
                 self.assertIn("về kịp lúc", quote.text)
+                self.assertFalse(cache_file.exists())
+
+    def test_per_slot_prompt_cache_readonly_reuse_and_stale_cleanup(self) -> None:
+        from core.providers.llama_cpp import resolve_prompt_cache_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            model = tmp_dir / "model.gguf"
+            model.write_bytes(b"GGUF")
+            cache_dir = tmp_dir / "runtime"
+            (cache_dir / "deskocrates").mkdir(parents=True)
+            stale = cache_dir / "deskocrates" / "kv-deadbeef0000-morning.cache"
+            stale.write_bytes(b"OLD_MODEL")
+            args_log = tmp_dir / "args.log"
+
+            script = self._make_script(
+                tmp_dir,
+                "fake_ro_cache_llama",
+                (
+                    "import json, pathlib, sys\n"
+                    f"with pathlib.Path({str(args_log)!r}).open('a', encoding='utf-8') as fh:\n"
+                    "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                    "if '--prompt-cache' in sys.argv and '--prompt-cache-ro' not in sys.argv:\n"
+                    "    idx = sys.argv.index('--prompt-cache')\n"
+                    "    pathlib.Path(sys.argv[idx + 1]).write_bytes(b'KV_SESSION_DATA')\n"
+                    "print('Buổi chiều uống ngụm nước lọc rồi nhìn màn hình tiếp tục suy tư.')\n"
+                ),
+            )
+            provider = LlamaCppProvider(
+                model_path=str(model),
+                binary_path=script,
+                timeout_seconds=5.0,
+                use_prompt_cache=True,
+            )
+            morning_ctx = build_context(now=datetime(2026, 12, 31, 9, 0), recent_quotes=[])
+            afternoon_ctx = build_context(now=datetime(2026, 12, 31, 15, 0), recent_quotes=[])
+
+            with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(cache_dir)}):
+                morning_cache = resolve_prompt_cache_path(
+                    model.resolve(), provider.ctx_size, "morning"
+                )
+                afternoon_cache = resolve_prompt_cache_path(
+                    model.resolve(), provider.ctx_size, "afternoon"
+                )
+                assert morning_cache is not None and afternoon_cache is not None
+                self.assertNotEqual(morning_cache, afternoon_cache)
+                # Stale model cache removed while active slot caches coexist
+                self.assertFalse(stale.exists())
+
+                # 1st morning run (cold) -> writes cache without --prompt-cache-ro
+                provider.generate(morning_ctx)
+                self.assertTrue(morning_cache.is_file())
+
+                # 1st afternoon run (cold) -> writes afternoon cache without deleting morning cache
+                provider.generate(afternoon_ctx)
+                self.assertTrue(morning_cache.is_file())
+                self.assertTrue(afternoon_cache.is_file())
+
+                # 2nd morning run (warm) -> reuses morning cache with --prompt-cache-ro
+                provider.generate(morning_ctx)
+
+                recorded = args_log.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(recorded), 3)
+                self.assertNotIn("--prompt-cache-ro", recorded[0])
+                self.assertNotIn("--prompt-cache-ro", recorded[1])
+                self.assertIn("--prompt-cache-ro", recorded[2])
+
+    def test_recovers_when_warm_prompt_cache_produces_empty_output(self) -> None:
+        from core.providers.llama_cpp import resolve_prompt_cache_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            model = tmp_dir / "model.gguf"
+            model.write_bytes(b"GGUF")
+            cache_dir = tmp_dir / "runtime"
+            cache_dir.mkdir()
+            script = self._make_script(
+                tmp_dir,
+                "fake_empty_cache_llama",
+                (
+                    "import sys\n"
+                    "if '--prompt-cache' in sys.argv:\n"
+                    "    print('[end of text]')\n"
+                    "    sys.exit(0)\n"
+                    "print('Bộ nhớ đệm cũ trả rỗng nhưng hệ thống đã tự làm mới thành công.')\n"
+                ),
+            )
+            provider = LlamaCppProvider(
+                model_path=str(model),
+                binary_path=script,
+                timeout_seconds=5.0,
+                use_prompt_cache=True,
+            )
+            ctx = _make_context()
+            with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(cache_dir)}):
+                cache_file = resolve_prompt_cache_path(
+                    model.resolve(), provider.ctx_size, ctx.time_slot
+                )
+                assert cache_file is not None
+                cache_file.write_bytes(b"STALE_SESSION")
+
+                quote = provider.generate(ctx)
+                self.assertIn("tự làm mới thành công", quote.text)
                 self.assertFalse(cache_file.exists())
 
 

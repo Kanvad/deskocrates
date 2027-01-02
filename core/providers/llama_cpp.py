@@ -179,8 +179,12 @@ def resolve_active_model_fingerprint(configured_path: str = "") -> str | None:
         return None
 
 
-def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
-    """Return a fast tmpfs path in XDG_RUNTIME_DIR if sufficient RAM tmpfs is free."""
+def resolve_prompt_cache_path(
+    model_path: Path,
+    ctx_size: int,
+    time_slot: str | None = None,
+) -> Path | None:
+    """Return a per-slot tmpfs KV cache path in XDG_RUNTIME_DIR when RAM tmpfs is available."""
     runtime_root = os.environ.get("XDG_RUNTIME_DIR", "").strip()
     cache_dir = Path(runtime_root) / "deskocrates" if runtime_root else Path("/dev/shm/deskocrates")
     probe_dir = cache_dir if cache_dir.exists() else cache_dir.parent
@@ -188,19 +192,34 @@ def resolve_prompt_cache_path(model_path: Path, ctx_size: int) -> Path | None:
         return None
 
     try:
-        usage = shutil.disk_usage(probe_dir)
-        if usage.free < MIN_TMPFS_FREE_BYTES:
-            return None
-        cache_dir.mkdir(parents=True, exist_ok=True)
         model_fp = compute_model_fingerprint(model_path)
     except OSError:
         return None
 
     digest = hashlib.sha1(f"{model_fp}:{ctx_size}".encode("utf-8")).hexdigest()[:12]
-    target = cache_dir / f"kv-{digest}.cache"
-    # Clean up stale KV caches from previous models/ctx sizes to avoid leaking tmpfs RAM
+    clean_slot = "".join(
+        ch for ch in (time_slot or "").strip().lower() if ch.isalnum() or ch == "_"
+    )
+    valid_prefix = f"kv-{digest}"
+    filename = f"{valid_prefix}-{clean_slot}.cache" if clean_slot else f"{valid_prefix}.cache"
+    target = cache_dir / filename
+
+    try:
+        if target.is_file():
+            if target.stat().st_size == 0:
+                target.unlink()
+        if not target.is_file():
+            usage = shutil.disk_usage(probe_dir)
+            if usage.free < MIN_TMPFS_FREE_BYTES:
+                return None
+            cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+
+    # Clean up stale KV caches from previous models/ctx sizes while preserving all 4 slot caches
     for old_cache in cache_dir.glob("kv-*.cache"):
-        if old_cache != target:
+        stem = old_cache.stem
+        if stem != valid_prefix and not stem.startswith(f"{valid_prefix}-"):
             try:
                 old_cache.unlink()
             except OSError:
@@ -247,6 +266,7 @@ class LlamaCppProvider(QuoteProvider):
         model: Path,
         prompt: str,
         cache_path: Path | None = None,
+        cache_read_only: bool = False,
         include_modern_flags: bool | None = None,
     ) -> list[str]:
         gen_threads, batch_threads = self.resolve_threads()
@@ -292,6 +312,8 @@ class LlamaCppProvider(QuoteProvider):
         # Gemma-2 end with "<start_of_turn>model\n" and halt immediately with 0 tokens.
         if cache_path is not None:
             cmd.extend(["--prompt-cache", str(cache_path)])
+            if cache_read_only and modern:
+                cmd.append("--prompt-cache-ro")
         cmd.extend(["-p", prompt])
         return cmd
 
@@ -336,9 +358,16 @@ class LlamaCppProvider(QuoteProvider):
         model: Path,
         prompt: str,
         cache_path: Path | None,
+        cache_read_only: bool = False,
         cancel_event: threading.Event | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        cmd = self.build_command(binary=binary, model=model, prompt=prompt, cache_path=cache_path)
+        cmd = self.build_command(
+            binary=binary,
+            model=model,
+            prompt=prompt,
+            cache_path=cache_path,
+            cache_read_only=cache_read_only,
+        )
         env = os.environ.copy()
         # Ensure bundled shared libs (if any) are found when running inside AppImage
         bin_dir = str(binary.parent)
@@ -419,8 +448,20 @@ class LlamaCppProvider(QuoteProvider):
 
         prompt = build_prompt(context, retry_hint=retry_hint, max_recent=1)
         cache_path = (
-            resolve_prompt_cache_path(model, self.ctx_size) if self.use_prompt_cache else None
+            resolve_prompt_cache_path(model, self.ctx_size, context.time_slot)
+            if self.use_prompt_cache
+            else None
         )
+        cache_existed = False
+        if cache_path is not None:
+            try:
+                cache_existed = cache_path.is_file() and cache_path.stat().st_size > 0
+            except OSError:
+                cache_existed = False
+            if not cache_existed and retry_hint is not None:
+                # Only seed a fresh slot prefix cache from clean prompts without retry hints
+                cache_path = None
+        cache_read_only = cache_existed
 
         try:
             proc = self._run_once(
@@ -428,6 +469,7 @@ class LlamaCppProvider(QuoteProvider):
                 model=model,
                 prompt=prompt,
                 cache_path=cache_path,
+                cache_read_only=cache_read_only,
                 cancel_event=cancel_event,
             )
             if (
@@ -442,17 +484,18 @@ class LlamaCppProvider(QuoteProvider):
                     model=model,
                     prompt=prompt,
                     cache_path=cache_path,
+                    cache_read_only=cache_read_only,
                     cancel_event=cancel_event,
                 )
-            if (
-                proc.returncode != 0
-                and cache_path is not None
-                and cache_path.exists()
-                and not (cancel_event is not None and cancel_event.is_set())
-            ):
-                # Recover cleanly if a cached KV session became incompatible or corrupted
+
+            needs_cache_recovery = cache_path is not None and (
+                (proc.returncode != 0 and (cache_existed or cache_path.exists()))
+                or (proc.returncode == 0 and cache_existed and not self._extract_output_text(proc.stdout))
+            )
+            if needs_cache_recovery and not (cancel_event is not None and cancel_event.is_set()):
+                # Recover cleanly if a cached KV session became incompatible, corrupted, or empty
                 try:
-                    cache_path.unlink()
+                    cache_path.unlink(missing_ok=True)
                 except OSError:
                     pass
                 proc = self._run_once(
@@ -460,6 +503,7 @@ class LlamaCppProvider(QuoteProvider):
                     model=model,
                     prompt=prompt,
                     cache_path=None,
+                    cache_read_only=False,
                     cancel_event=cancel_event,
                 )
         except subprocess.TimeoutExpired as exc:

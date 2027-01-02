@@ -263,22 +263,22 @@ class QuoteOrchestrator:
         if ai_provider is None:
             return 0, "provider_unavailable"
 
+        recent_records = self.storage.get_recent_quotes(limit=30)
+        recent_history = [r.text for r in recent_records]
+        slot_pool_texts = self.storage.get_pool_texts(
+            time_slot=slot,
+            model_fingerprint=fp,
+            limit=30,
+        )
+        all_pool_texts = self.storage.get_pool_texts(
+            model_fingerprint=fp,
+            limit=60,
+        )
+
         added = 0
         for _ in range(needed):
             if cancel_event is not None and cancel_event.is_set():
                 return added, "cancelled"
-
-            recent_records = self.storage.get_recent_quotes(limit=30)
-            recent_history = [r.text for r in recent_records]
-            slot_pool_texts = self.storage.get_pool_texts(
-                time_slot=slot,
-                model_fingerprint=fp,
-                limit=30,
-            )
-            all_pool_texts = self.storage.get_pool_texts(
-                model_fingerprint=fp,
-                limit=60,
-            )
 
             # Thread continuation stays within the same time slot
             thread_anchor: list[str] = []
@@ -304,6 +304,8 @@ class QuoteOrchestrator:
                 return added, err
 
             self.storage.add_pool_quote(candidate, model_fingerprint=fp)
+            slot_pool_texts.insert(0, candidate.text)
+            all_pool_texts.insert(0, candidate.text)
             added += 1
 
         return added, None

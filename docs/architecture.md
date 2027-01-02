@@ -56,7 +56,7 @@ Hệ thống sử dụng 4 khung giờ cố định, độc lập với ngày tr
 - **`core/providers/`**:
   - `base.py`: `SYSTEM_PROMPT`, `build_user_turn()` và `build_prompt()` duy nhất — khớp 100% từng ký tự với định dạng huấn luyện trong `training/`.
   - `offline_arc.py`: Nguồn mặc định 0ms, dùng `ArcEngine`.
-  - `llama_cpp.py`: Gọi trực tiếp binary mỏng `bin/llama-completion` đọc tệp `.gguf` rời qua `mmap`, dùng `compute_model_fingerprint()` chung cho `--prompt-cache` trên `tmpfs` (`$XDG_RUNTIME_DIR`) và `quote_pool`, đồng thời trả 100% RAM model về 0 MB sau mỗi câu.
+  - `llama_cpp.py`: Gọi trực tiếp binary mỏng `bin/llama-completion` đọc tệp `.gguf` rời thuần qua `mmap` (`--no-repack`, `-fit off`, ưu tiên nền `--prio -1`, tách luồng nhân vật lý `-t` và luồng prefill `-tb`), lưu `--prompt-cache` riêng cho từng khung giờ trên `tmpfs` (`$XDG_RUNTIME_DIR`) kèm chế độ tái sử dụng chỉ-đọc (`--prompt-cache-ro`), đồng thời trả 100% RAM tiến trình về 0 MB sau mỗi câu.
 - **`core/storage.py`**: Lưu cấu hình JSON quyền `0600` tại `~/.config/deskocrates/config.json` và SQLite WAL tại `~/.local/share/deskocrates/history.db` với các bảng `quotes_history`, `arc_state`, `arc_usage` và `quote_pool`.
 - **`ui/`**:
   - Toàn bộ giao diện PyQt6 thuần văn bản tiếng Việt; `_PoolRefillWorker` chạy nền hỗ trợ hủy sạch (`cancel_event`) và kiểm tra `config_generation`.
