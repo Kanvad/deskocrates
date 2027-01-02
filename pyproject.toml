@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deskocrates"
-version = "0.2.0"
+version = "0.2.1"
 description = "Minimalist KDE Plasma desktop notifier delivering time-of-day Vietnamese deadpan philosophy."
 readme = "README.md"
 license = { file = "LICENSE" }
