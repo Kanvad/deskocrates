@@ -112,13 +112,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    storage = Storage()
-    orchestrator = QuoteOrchestrator(
-        storage=storage,
-        ai_provider_factory=create_ai_provider,
-    )
-
     if args.once:
+        storage = Storage()
+        orchestrator = QuoteOrchestrator(
+            storage=storage,
+            ai_provider_factory=create_ai_provider,
+        )
         return _run_once(storage, orchestrator)
 
     lock_handle = _acquire_single_instance_lock()
@@ -129,63 +128,70 @@ def main(argv: list[str] | None = None) -> int:
             print("Deskocrates đang chạy sẵn ở chế độ nền.")
         return 0
 
-    from PyQt6.QtCore import QSocketNotifier
-    from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
-
-    from ui.icons import build_app_icon
-    from ui.main_window import MainWindow
-    from ui.tray import TrayController
-
-    app = QApplication(sys.argv)
-    app.setApplicationName("Deskocrates")
-    app.setDesktopFileName("deskocrates")
-    app.setWindowIcon(build_app_icon(active=True))
-    app.setQuitOnLastWindowClosed(False)
-
-    tray: TrayController | None = None
-    if QSystemTrayIcon.isSystemTrayAvailable():
-        tray = TrayController()
-        tray.show()
-
-    window = MainWindow(
-        storage=storage,
-        orchestrator=orchestrator,
-        app_root=APP_ROOT,
-        tray=tray,
-    )
-
     sock_path = _default_socket_path()
-    activation_server = _create_activation_server(sock_path)
-    notifier: QSocketNotifier | None = None
-    if activation_server is not None:
-        def _on_activation() -> None:
-            while True:
-                try:
-                    conn, _ = activation_server.accept()
-                except BlockingIOError:
-                    break
-                except OSError:
-                    break
-                with conn:
-                    conn.settimeout(0.2)
-                    try:
-                        data = conn.recv(64)
-                    except OSError:
-                        data = b""
-                    if b"SHOW" in data:
-                        window.show_and_focus()
-
-        notifier = QSocketNotifier(
-            activation_server.fileno(),
-            QSocketNotifier.Type.Read,
-            app,
-        )
-        notifier.activated.connect(_on_activation)
-
-    if not args.minimized or tray is None:
-        window.show()
-
+    activation_server: socket.socket | None = None
+    notifier = None
     try:
+        storage = Storage()
+        orchestrator = QuoteOrchestrator(
+            storage=storage,
+            ai_provider_factory=create_ai_provider,
+        )
+
+        from PyQt6.QtCore import QSocketNotifier
+        from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
+
+        from ui.icons import build_app_icon
+        from ui.main_window import MainWindow
+        from ui.tray import TrayController
+
+        app = QApplication(sys.argv)
+        app.setApplicationName("Deskocrates")
+        app.setDesktopFileName("deskocrates")
+        app.setWindowIcon(build_app_icon(active=True))
+        app.setQuitOnLastWindowClosed(False)
+
+        tray: TrayController | None = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            tray = TrayController()
+            tray.show()
+
+        window = MainWindow(
+            storage=storage,
+            orchestrator=orchestrator,
+            app_root=APP_ROOT,
+            tray=tray,
+        )
+
+        activation_server = _create_activation_server(sock_path)
+        if activation_server is not None:
+            def _on_activation() -> None:
+                while True:
+                    try:
+                        conn, _ = activation_server.accept()
+                    except BlockingIOError:
+                        break
+                    except OSError:
+                        break
+                    with conn:
+                        conn.settimeout(0.2)
+                        try:
+                            data = conn.recv(64)
+                        except OSError:
+                            data = b""
+                        if b"SHOW" in data:
+                            window.show_and_focus()
+
+            notifier = QSocketNotifier(
+                activation_server.fileno(),
+                QSocketNotifier.Type.Read,
+                app,
+            )
+            notifier.activated.connect(_on_activation)
+
+        if not args.minimized or tray is None:
+            window.show()
+
         return app.exec()
     finally:
         if notifier is not None:

@@ -89,6 +89,19 @@ class TestNotifierAndLock(unittest.TestCase):
                 assert first is not None
                 first.close()
 
+    def test_main_acquires_lock_before_initializing_storage(self) -> None:
+        with patch.object(
+            deskocrates_app, "_acquire_single_instance_lock", return_value=None
+        ), patch.object(
+            deskocrates_app, "_notify_existing_instance", return_value=True
+        ), patch.object(
+            deskocrates_app,
+            "Storage",
+            side_effect=AssertionError("Storage must not be initialized before lock"),
+        ):
+            rc = deskocrates_app.main([])
+        self.assertEqual(rc, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
