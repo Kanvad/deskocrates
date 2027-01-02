@@ -1,62 +1,59 @@
-# Hướng dẫn Fine-tune SFT Tinh tuyển + DPO On-policy trên Google Colab Pro
+# Hướng dẫn Fine-tune Model Mới trên Google Colab (Style Retraining Kit)
 
-Quy trình 5 bước giúp nâng trần chất lượng cho **`Gemma-2-2B-IT`** (xuất GGUF **`Q5_K_M` ~1.92 GB < 2 GB** hoặc **`Q4_K_M` ~1.63 GB**) chạy 100% offline trên CPU qua `bin/llama-completion`, **không cần API ngoài** (chấm lọc bằng giám khảo `Gemma-3-12B/27B` trực tiếp trên Colab Pro).
+Hướng dẫn này giúp bạn tự huấn luyện (hoặc huấn luyện lại theo phong cách riêng) một model nhẹ (mặc định **`Gemma-2-2B-IT`**, có thể đổi sang `Gemma-3` hoặc `Qwen`), xuất sang **GGUF** (`Q5_K_M` ~1.8 GB hoặc `Q4_K_M` ~1.6 GB với bản 2B) và lắp trực tiếp vào Deskocrates chạy 100% offline qua `bin/llama-completion`.
 
----
+## 1. Chọn model gốc (Base Model)
 
-## Bước 1 — Lọc SFT tinh tuyển & đồng bộ `topic_hint`
+Notebook `training/finetune_colab.ipynb` tự động chọn **`unsloth/gemma-2-2b-it-bnb-4bit`** (QLoRA 4-bit trên GPU `T4`) hoặc **`unsloth/gemma-2-2b-it`** (LoRA `bf16` trên GPU `L4`/`A100`). Giữ `MERGE_SYSTEM_INTO_USER = True` với dòng Gemma để gộp `SYSTEM_PROMPT + "\n\n" + user_turn` khớp 100% với `build_prompt()` ở runtime.
 
-1. *(Khuyến nghị trên Colab Pro, không cần API)* Mở `training/colab_judge_curate.ipynb`, đặt `MODE = "sft_score"`, chọn giám khảo `unsloth/gemma-3-12b-it-unsloth-bnb-4bit` (~9 GB VRAM trên L4/T4) hoặc `unsloth/gemma-3-27b-it-unsloth-bnb-4bit` (~17 GB VRAM trên L4/A100). Chấm toàn bộ `train_clean.jsonl` + `val.jsonl` để lấy `sft_judge_scores.jsonl`.
-2. Trên máy local, chạy lọc xuống ~2.200 mẫu SFT tinh tuyển (áp trần từ khóa lặp `<= 2.5%`, rút ngắn độ dài trung vị xuống `16–22 từ`, gắn `topic_hint` khớp runtime cho ~70% lượt mở mạch):
+Các lựa chọn thay thế khác:
+- **`unsloth/gemma-3-1b-it-qat-unsloth-bnb-4bit`**: rất gọn nhẹ (~0.8 GB `q4_k_m`).
+- **`unsloth/gemma-3-4b-it-qat-unsloth-bnb-4bit`**: mạnh về sắc thái tiếng Việt (~2.4 GB `q4_k_m`, cần máy dư RAM hơn).
+- **`unsloth/Qwen2.5-1.5B-Instruct-bnb-4bit`** / **`unsloth/Qwen3-1.7B-unsloth-bnb-4bit`**: đặt `MERGE_SYSTEM_INTO_USER = False` và đổi `INSTRUCTION_PART` / `RESPONSE_PART` sang ChatML Qwen.
+
+## 2. Chuẩn bị dữ liệu cho 4 khung giờ
+
+1. Đọc [dataset_guide.md](dataset_guide.md) để chuẩn bị `train_clean.jsonl`, `val.jsonl` (và tùy chọn `dpo.jsonl`) cho 4 khung giờ (`morning`, `noon`, `afternoon`, `evening`).
+2. Sinh tập hạt giống & kiểm định dữ liệu trước khi upload:
    ```bash
-   # Có điểm giám khảo từ Colab Pro:
-   python3 training/curate_sft_dataset.py --scores path/to/sft_judge_scores.jsonl
-
-   # Hoặc chạy lọc nhanh bằng heuristic nội bộ (offline hoàn toàn):
+   python3 training/prepare_dataset.py --arcs data/arcs_vi.json --out-dir training/data_generated
+   python3 training/validate_dataset.py --input path/to/train.jsonl --dedup-out path/to/train_clean.jsonl --strict
+   ```
+3. *(Tùy chọn)* Tinh lọc tập SFT ngắn gọn hơn, áp trần từ khóa lặp và đồng bộ gợi ý chủ đề `topic_hint` với runtime:
+   ```bash
    python3 training/curate_sft_dataset.py
-
-   # Kiểm định chặt trước khi upload:
-   python3 training/validate_dataset.py --input training/data_generated/train_curated.jsonl --strict
-   ```
-3. Sinh sẵn 400 prompt kiểm thử cho Bước 3 (50% mở mạch kèm `topic_hint` + 50% nối mạch):
-   ```bash
-   python3 training/generate_onpolicy_prompts.py
    ```
 
----
+## 3. Chạy huấn luyện 1 lượt trên Google Colab (Mặc định)
 
-## Bước 2 & 3 — Train SFT (`M_sft`) & sinh ~800 câu On-policy trên Colab Pro
+1. Mở `training/finetune_colab.ipynb` trên Google Colab (GPU `T4` 16 GB trở lên; `L4`/`A100` sẽ tự dùng `bf16` nhanh hơn).
+2. Giữ mặc định `STAGE = "all_in_one"`, upload `train_clean.jsonl`, `val.jsonl` (và `dpo.jsonl` nếu muốn chạy vòng 2 DPO).
+3. Chạy tuần tự các cell:
+   - **SFT** (`TRAIN_ON_RESPONSES_ONLY = True`, lưu checkpoint `eval_loss` tốt nhất).
+   - **DPO** (tự động chạy nếu có `dpo.jsonl`, bỏ qua nếu không upload).
+   - **Kiểm tra nhanh** 4 khung giờ theo đúng tham số runtime (`temp=0.72, top_p=0.88`).
+   - **Xuất GGUF** (`GGUF_QUANT = "q5_k_m"` hoặc `"q4_k_m"`) và tải tệp `.gguf` về máy.
 
-1. Upload `train_curated.jsonl`, `val_curated.jsonl`, `onpolicy_prompts.jsonl` vào thư mục Google Drive `MyDrive/deskocrates_retrain`.
-2. Mở `training/finetune_colab.ipynb` trên Colab Pro (`L4` hoặc `A100`), giữ `STAGE = "sft_and_sample"`:
-   - Tự động dùng **`unsloth/gemma-2-2b-it` LoRA 16-bit (`bf16`)** trên L4/A100 (`LORA_R = 32`, `LORA_ALPHA = 64`, `NEFTUNE_NOISE_ALPHA = 5`, `EVAL_SAVE_STEPS = 25`), và tự lùi `4-bit` nếu chạy trên T4.
-   - Lưu checkpoint tốt nhất vào `MyDrive/deskocrates_retrain/outputs_sft_best`.
-   - Sinh trực tiếp **2 ứng viên / prompt** (~800 câu trong 2–4 phút GPU) theo đúng tham số runtime (`temp=0.72, top_p=0.88`) -> lưu `onpolicy_raw.jsonl` lên Google Drive.
+## 4. (Nâng cao / Tùy chọn) Quy trình 2 giai đoạn với DPO On-policy
 
----
+Nếu muốn giảm tối đa lỗi thực tế của chính model sau SFT (không cần API ngoài):
 
-## Bước 4 — Chấm lỗi thật & dựng `dpo_onpolicy.jsonl`
-
-1. Mở `training/colab_judge_curate.ipynb`, đổi `MODE = "dpo_judge"` và chạy trên `onpolicy_raw.jsonl`. Giám khảo `Gemma-3-12B/27B` sẽ chấm từng cặp `[c1, c2]`, bắt lỗi thật (*ảo chữ, lạc khung giờ/gợi ý, nhạt, lặp ý*), chọn best-of-2 hoặc tự viết lại `chosen` sắc gọn -> xuất `onpolicy_judged.jsonl`.
-2. Tải `onpolicy_judged.jsonl` về máy local và chạy lắp ráp (kiểm định qua `QualityGate`, loại rò `val_curated.jsonl`, trộn thêm 20% neo an toàn từ `dpo.jsonl`):
+1. *(Tùy chọn)* Dùng `training/colab_judge_curate.ipynb` (`MODE = "sft_score"`) để chấm điểm tập SFT rồi chạy `python3 training/curate_sft_dataset.py --scores sft_judge_scores.jsonl`.
+2. Tạo bộ prompt kiểm thử: `python3 training/generate_onpolicy_prompts.py`.
+3. Chạy `training/finetune_colab.ipynb` với `STAGE = "sft_and_sample"` (nên bật `USE_GOOGLE_DRIVE = True`) để lưu `outputs_sft_best` và xuất `onpolicy_raw.jsonl`.
+4. Chạy `training/colab_judge_curate.ipynb` (`MODE = "dpo_judge"`) -> tải `onpolicy_judged.jsonl` về local và lắp ráp:
    ```bash
    python3 training/build_onpolicy_dpo.py --judged path/to/onpolicy_judged.jsonl
    ```
-3. Upload `training/data_generated/dpo_onpolicy.jsonl` lên `MyDrive/deskocrates_retrain`.
-
----
-
-## Bước 5 — Train DPO On-policy, xuất GGUF `< 2 GB` & Blind A/B Test
-
-1. Mở lại `training/finetune_colab.ipynb`, đổi **`STAGE = "dpo_and_export"`**:
-   - Nạp lại `outputs_sft_best` từ Google Drive.
-   - Chạy DPO On-policy (`1 epoch`, `beta = 0.1`, `LR = 5e-6`).
-   - Xuất đồng thời **`q5_k_m` (~1.92 GB < 2 GB)** và **`q4_k_m` (~1.63 GB)** sang Google Drive.
-2. Tải tệp `.gguf` về máy local và chấm mù đối chứng trực tiếp trên CPU với model cũ:
+5. Chạy lại `training/finetune_colab.ipynb` với `STAGE = "dpo_and_export"` trên `dpo_onpolicy.jsonl`, sau đó so sánh mù trực tiếp trên máy local bằng:
    ```bash
-   python3 training/benchmark_ab.py \
-     --model-a dist/deskocrates.gguf \
-     --model-b path/to/deskocrates-q5_k_m.gguf
+   python3 training/benchmark_ab.py --model-a dist/deskocrates.gguf --model-b path/to/new.gguf
    ```
-   Mở `training/output/ab_benchmark/blind_review.md` để chấm cảm quan ẩn danh, sau đó đối chiếu `answer_key.json`.
-3. Khi bản mới thắng rõ cả tỷ lệ `pass@1` lẫn độ duyên, đổi tên thành `deskocrates.gguf` và đặt cạnh `Deskocrates-x86_64.AppImage` (hoặc trong `~/.local/share/deskocrates/models/`). Ứng dụng tự nhận `model_fingerprint` mới và làm mới Rolling Pool.
+
+## 5. Lắp model mới vào Deskocrates (Thay nóng)
+
+1. Đổi tên tệp `.gguf` thành `deskocrates.gguf`.
+2. Đặt tệp **cùng thư mục** với `Deskocrates-x86_64.AppImage` (hoặc chọn trực tiếp trong `Cài đặt -> AI Nội bộ (GGUF)`).
+3. Mở Deskocrates: ứng dụng tự tính `model_fingerprint` mới, dọn kho câu cũ và nạp Rolling Pool mới ở nền.
+
+Lưu ý: Không nén tệp `.gguf` vào bên trong SquashFS của `.AppImage` để Linux `mmap()` trực tiếp vào RAM nhanh hơn và dễ cập nhật model độc lập.
